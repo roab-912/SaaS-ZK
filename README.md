@@ -2,7 +2,7 @@
 
 Clair is a French language prototype for proving the VAT invoiced on a closed period without sending every invoice to the verifier. A company creates a zero knowledge proof in its browser from a signed batch of UBL invoices and credit notes; anyone can check the public `.clair` file without an account. The supplied case uses fictional documents and a fictional issuer, with real P-256 signatures and Noir / UltraHonk proofs. It is a demonstrator, not a production tax filing system or an administration approved service. [VAT scope](docs/TVA.md) · [Client brief](docs/demo-tva/FICHE-CLIENT.md)
 
-[![Watch the Clair VAT proof demo](videos/2026-11-24/tva-couverture.png)](videos/2026-11-24/clair-tva-2026-11-24.mp4)
+https://github.com/user-attachments/assets/4ecc90e0-9916-4685-9508-9a67a781a3ff
 
 [Watch the VAT demo (MP4)](videos/2026-11-24/clair-tva-2026-11-24.mp4) · [Follow the walkthrough](docs/demo-tva/DEMONSTRATION.md)
 
