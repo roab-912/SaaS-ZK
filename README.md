@@ -1,154 +1,76 @@
-# Clair — MVP de preuves zero knowledge
+# Clair
 
-SaaS en français : comptes personnels, abonnement, éditeur de circuits imbriqués, preuves réellement calculées dans le navigateur, fichiers téléchargeables et vérification publique.
+Clair is a French language prototype for proving the VAT invoiced on a closed period without sending every invoice to the verifier. A company creates a zero knowledge proof in its browser from a signed batch of UBL invoices and credit notes; anyone can check the public `.clair` file without an account. The supplied case uses fictional documents and a fictional issuer, with real P-256 signatures and Noir / UltraHonk proofs. It is a demonstrator, not a production tax filing system or an administration approved service. [VAT scope](docs/TVA.md) · [Client brief](docs/demo-tva/FICHE-CLIENT.md)
 
-## Organisation et maintenance
+[![Watch the Clair VAT proof demo](videos/2026-11-24/tva-couverture.png)](videos/2026-11-24/clair-tva-2026-11-24.mp4)
 
-Le code est séparé entre domaine, écrans React, services serveur, persistance et adaptateurs ZK. Chaque module exécutable possède un test dédié.
+[Watch the VAT demo (MP4)](videos/2026-11-24/clair-tva-2026-11-24.mp4) · [Follow the walkthrough](docs/demo-tva/DEMONSTRATION.md)
 
-- [Architecture et ajout d’un moteur ZK](docs/ARCHITECTURE.md)
-- [Moteurs disponibles, choix et paramètres publics](docs/ENGINES.md)
-- [Contrôles de sécurité et limites](docs/SECURITY.md)
-- [Tests, couverture et non-régression visuelle](docs/TESTING.md)
-- [Interface, accessibilité et rapport imprimable](docs/INTERFACE.md)
-- [Démonstration TVA, mesures et pilote client](docs/demo-tva/DEMONSTRATION.md)
+## The VAT case
 
-## Démarrer
+The company wants to show that **sales VAT minus credit note VAT** for the selected period equals the declared amount, using the invoices in a complete batch certified by an issuer. The proof binds the private batch to the issuer's signed commitment and applies the period and arithmetic rules in the [dedicated VAT circuit](docs/TVA.md#ce-que-prouve-lensemble). The issuer is responsible for asserting that the batch contains every relevant invoice; a manually selected set of XML files alone cannot establish completeness.
 
-Prérequis : Node.js 22.13 ou ultérieur (SQLite natif ; testé avec Node 25.4).
+| The verifier can read in the public proof                                                   | Kept in the private certified batch                                              |
+| ------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| Company identifier, period, document count, sales VAT, credit note VAT and their difference | Original UBL XML, invoice numbers, customers, line items and amounts per invoice |
+| Issuer, signature and validity dates, batch commitments, circuit and its hash               | Commitment blinding value, normalized invoice records and issuer private key     |
 
-```powershell
-npm install
-npm run dev
-```
+The public totals may disclose information about a small batch. These boundaries are documented in the [client brief](docs/demo-tva/FICHE-CLIENT.md), represented by the [VAT public values and manifest](shared/vat.mjs), and displayed by the [verification report](src/features/proofs/PublicVerificationReport.jsx). The [500 document cryptographic test](tests/vat-crypto.test.mjs) checks that invoice identifiers, normalized amounts and the blinding value do not appear in the proof JSON.
 
-Ouvrir http://localhost:3000. Créer un compte avec un mot de passe d’au moins 12 caractères. Le compte reste inactif jusqu’à la souscription via Stripe : les deux offres proposent 30 jours d’essai avec moyen de paiement obligatoire, une seule fois par compte. Sans Stripe configuré, la vérification publique reste disponible. Voir [la configuration guidée](docs/BILLING.md).
+## A concrete run to inspect
 
-Les comptes sont conservés dans **data/clair.sqlite**. Les tests utilisent une base en mémoire. Ne pas mettre data/ ou .env dans Git.
+The [recorded VAT run of 2 November 2026](docs/demo-tva/MESURES-2026-11-02.md) used Chromium and the real signature and proof flows for 10, 100 and 500 fictional documents, three passes each. For the 10 document case, the first pass recorded **3.793 s** from generation click to completed UI and **1.017 s** for anonymous verification; net VAT was **€197.34**. These are observations on one machine with a reused server process, not isolated proving times or performance promises. The [raw measurements](docs/demo-tva/mesures-2026-11-02.json) and [measurement script](scripts/benchmark-vat-demo.mjs) show what was timed and which negative cases were exercised.
 
-## Choisir un moteur ZK
+**Company / proof creator.** Import supported UBL invoices and credit notes in the browser, review validation and subtotals, and have an approved issuer certify the complete, closed period with its P-256 key. In the demo, the operator plays this fictional issuer; a real issuer would sign on its own infrastructure. The creator confirms the net amount, generates and locally checks the proof in a Web Worker, and shares the public `TVA.preuve.clair`. The certified batch containing the originals stays private for a separate document inspection. [Walkthrough](docs/demo-tva/DEMONSTRATION.md) · [Implementation](src/features/vat/VatPage.jsx) · [UBL import](docs/UBL.md)
 
-Dans l’éditeur de circuit, le champ **Moteur de preuve** propose **Noir / UltraHonk** (par défaut), **Circom / PLONK** et **Circom / FFLONK** (expérimental). Le choix est conservé avec la version du circuit et utilisé automatiquement lors de la génération et de la vérification. Les anciens circuits et fichiers restent compatibles.
+**Recipient / verifier.** Open **Vérifier une preuve** (`/?view=verify`), import the public `.clair` file and run verification without signing in. Check the company, period, document count, both VAT subtotals, circuit hash and issuer against the request and a trusted source register. The verifier reconstructs the public circuit; it does not trust a verification key supplied by the file. The result can also be printed as a public report. [Verification UI](src/features/proofs/VerifyProof.jsx) · [Proof operation](zk/operations.mjs) · [Walkthrough](docs/demo-tva/DEMONSTRATION.md)
 
-Après cette mise à jour, exécuter `installer.cmd` pour installer les nouvelles dépendances, puis `demarrer.cmd`. La première preuve Circom télécharge environ 76 Mo de paramètres publics côté serveur ; les calculs sur les données privées restent dans le navigateur. Voir [les détails et limites des moteurs](docs/ENGINES.md).
+**A valid calculation and an approved source are separate conclusions.** The proof checks the committed, normalized inputs and VAT arithmetic. The issuer signature and current registry establish whether the source is approved; the circuit cannot discover an invoice omitted before certification or decide whether the issuer's tax classification is true. In the documented revocation exercise, an administrator revokes the fictional `demo-tva` source and verifies the same file again: the ZK proof remains valid, while the combined verdict fails because provenance is no longer approved. This is implemented as separate `proofValid` and `valid` results in [the proof operation](zk/operations.mjs) and exercised by [the demo script](scripts/benchmark-vat-demo.mjs). An offline verifier uses its downloaded registry snapshot, so later revocations require a refreshed snapshot. [Offline trust model](docs/OFFLINE.md#confiance-et-validité)
 
-## Parcours disponibles
+## Try it locally
 
-- Inscription, connexion, session HttpOnly de sept jours et déconnexion.
-- Essai Stripe de 30 jours sur l’une des deux offres, unique par compte ; accès contrôlés côté serveur.
-- Stripe : Checkout, portail client, webhooks signés, synchronisation de l’état et réutilisation d’une session de paiement ouverte.
-- Entrées privées/publiques : entier positif, date ou booléen.
-- Comparaisons =, ≠, >, ≥, <, ≤ ; ET, OU, XOR, NON ; +, −, ×, division entière, modulo ; appartenance à une liste.
-- Versions immuables des circuits ; une modification crée une nouvelle version.
-- Preuve locale dans un Web Worker, contrôle automatique après génération, annulation et délai maximal de cinq minutes.
-- Téléchargement .clair, enregistrement explicite et consultation des preuves du compte.
-- Vérification sans compte, consultation du circuit et des paramètres publics, comparaison facultative à une empreinte attendue.
-- Registre administrateur des émetteurs approuvés et attestations signées pour les entrées publiques.
-
-## Stripe en mode test
-
-Copier .env.example vers .env, puis renseigner :
-
-```dotenv
-APP_URL=http://localhost:3000
-BILLING_MODE=stripe
-STRIPE_SECRET_KEY=sk_test_...
-STRIPE_PRICE_ESSENTIAL=price_...
-STRIPE_PRICE_PRO=price_...
-STRIPE_WEBHOOK_SECRET=whsec_...
-ALLOW_LIVE_PAYMENTS=false
-```
-
-Créer deux produits, chacun avec son prix **récurrent forfaitaire** dans le même environnement de test Stripe. Activer le portail client dans ce même environnement. Le tarif au paiement provient du prix Stripe ; aucun montant n’est codé dans le client.
-
-Avec la CLI Stripe authentifiée :
+Prerequisites: Windows x64, Node.js **24.22.2** as pinned in [.node-version](.node-version), npm, and Playwright Chromium. From the repository root:
 
 ```powershell
-stripe listen --forward-to localhost:3000/api/billing/webhook
+npm ci
+npx playwright install chromium
+npm run demo:tva -- --counts=10 --runs=1
+npm run demo:tva:serve
 ```
 
-Utiliser le secret whsec_ affiché par la CLI, puis redémarrer le serveur. La carte de test 4242 4242 4242 4242, une date future et un CVC quelconque permettent de tester un paiement réussi. Le retour de Checkout ne suffit jamais à accorder l’accès : le serveur consulte l’état actuel de l’abonnement. [Stripe Checkout](https://docs.stripe.com/billing/subscriptions/build-subscriptions), [webhooks](https://docs.stripe.com/webhooks), [cartes de test](https://docs.stripe.com/testing).
+The demo command builds Clair and creates a new, gitignored `data/demo-tva/<session>/` kit, including fictional UBL XML, a private signed batch, a public proof, a public PDF report, error cases and `RESULTATS.md`. The last command serves the latest successful kit at **http://localhost:3002**. Read that kit's `README.md` for its synthetic account credentials, then follow the [10 document walkthrough](docs/demo-tva/DEMONSTRATION.md). The demo server uses an in memory database, a preapproved fictional issuer and a synthetic subscription; it does not use Stripe keys or charge a card. [Demo server](scripts/vat-demo-server.mjs) · [Fixture generator](scripts/vat-demo-fixtures.mjs). Stop the server with Ctrl+C.
 
-Événements traités : checkout.session.completed, customer.subscription.created/updated/deleted, invoice.paid et invoice.payment_failed. Les notifications répétées ou anciennes entraînent une relecture de l’état actuel. L’accès est réservé aux états active ou trialing avant la fin de période, sans période de grâce pour les autres états.
+For the shortest inspection, watch the video, read the [VAT walkthrough](docs/demo-tva/DEMONSTRATION.md), then inspect the [recorded results](docs/demo-tva/MESURES-2026-11-02.md). To verify a generated public file, use `http://localhost:3002/?view=verify`; public verification requires no account. A fresh demo kit does require a browser and may require Internet to obtain public Noir cryptographic parameters. The standard web path is likewise not fully offline. For a separate Windows verifier with bundled parameters and a trust snapshot, see the [two machine offline VAT exercise](docs/OFFLINE.md#démontrer-le-contrôle-tva-de-janvier-sur-deux-postes); preparing that distribution requires Internet, while verification on the second machine does not.
 
-Les tests vérifient le contrat d’intégration avec un client Stripe simulé et de véritables signatures de webhook SDK. Un paiement bout en bout sur un compte Stripe n’a pas été effectué : il nécessite vos clés et votre prix de test.
+The ordinary development app starts with `npm run dev` at **http://localhost:3000**. Its default local demo billing mode does not turn a new account into a subscribed account; generating and archiving proofs in the normal SaaS flow need account access and an active entitlement. Stripe test subscriptions need the keys, prices and webhook secret in [.env.example](.env.example), a Stripe test account and a Stripe webhook listener. Public verification and signing a VAT batch are available without that payment setup. See [billing setup and limits](docs/BILLING.md) and [VAT access rules](docs/TVA.md#utilisation).
 
-## Cryptographie et confidentialité
+## Engineering and scope
 
-L’arbre public est validé puis traduit en Noir ou en Circom selon le moteur choisi. La compilation ne reçoit aucune valeur privée. Un SHA-256 canonique identifie la version complète, y compris les libellés, types et visibilités. Les 248 premiers bits sont aussi contraints comme entrée publique du programme.
+The project combines a React interface, Express API and SQLite repository with a typed circuit model, versioned `.clair` JSON envelopes and a local proof worker. Its implementation includes VAT specific UBL import and validation, signed complete batch and original document commitments, a fixed VAT circuit, public verification and a separate source trust verdict, alongside a general circuit editor and account flows. The browser handles private inputs and witnesses; the server compiles the public circuit and stores only explicitly saved public proofs. The issuer private key is used locally for signing. [Architecture map](docs/ARCHITECTURE.md) · [VAT design](docs/TVA.md) · [Source protocol](docs/SOURCES.md) · [Security boundaries](docs/SECURITY.md)
 
-Avec le moteur par défaut, le navigateur exécute le circuit avec NoirJS, génère une preuve UltraHonk **avec keccakZK: true**, puis la vérifie avant téléchargement. La même option est imposée lors de la vérification. Les versions Noir 1.0.0-beta.9 et Barretenberg 0.87.0 sont verrouillées et testées ensemble. Le fichier identifie son moteur. [Exemples officiels Noir](https://github.com/noir-lang/noir-examples), [code Barretenberg](https://github.com/AztecProtocol/aztec-packages).
+The VAT case uses UBL 2.1 / EN 16931 / Peppol validation, Web Crypto ECDSA P-256 signatures, a Poseidon2 batch commitment, Noir 1.0.0-beta.9, NoirJS and Barretenberg 0.87.0 UltraHonk with `keccakZK: true`. [VAT circuit tests](tests/zk/noir/vat-source.test.mjs), [proof and revocation tests](tests/vat-crypto.test.mjs), and the [browser journey](tests/vat.spec.mjs) cover these claims. The general editor additionally offers Circom / PLONK and experimental Circom / FFLONK through `circom2` and `snarkjs`; they do not support private signed inputs. Their first compilation needs the pinned public Powers of Tau file, downloaded by the server. [Engine design and parameter provenance](docs/ENGINES.md) · [Circom runtime tests](tests/zk/circom/runtime.test.mjs) · [Noir runtime tests](tests/zk/noir/runtime.test.mjs)
 
-Le vérificateur reconstruit le circuit depuis l’arbre embarqué via le compilateur public et dérive sa clé de vérification. Il n’accepte pas une clé ou un programme arbitraire du fichier. Une modification de l’énoncé, des paramètres publics ou de la preuve doit être rejetée.
+The VAT calculation is scoped to supported euro sales invoices and credit notes, their document dates and the circuit's stated rounding rules. It does not cover cash basis VAT, input VAT deductions, every fiscal regime or a complete tax return. A proof does not identify its holder or guarantee that the signed batch is the latest revision. No independent cryptographic audit or production invoicing connector is claimed. [Exact rules and exclusions](docs/TVA.md#périmètre-de-calcul) · [Pilot proposal](docs/demo-tva/PILOTE.md)
 
-Les entrées privées et le témoin intermédiaire restent dans le navigateur. Le témoin est effacé après génération ; le worker est terminé et le formulaire privé réinitialisé. JavaScript ne garantit pas l’effacement physique de toutes les copies en mémoire. Aucun outil de télémétrie ni police externe n’est chargé.
+<details>
+<summary>Development, deployment and references</summary>
 
-Les paramètres publics sont téléchargés depuis crs.aztec.network. Le calcul est local, mais une connexion reste nécessaire pour compiler le circuit public et charger ces ressources. Ce parcours web nécessite une connexion. Le [vérificateur portable Windows](docs/OFFLINE.md) permet aussi de vérifier sans Internet après téléchargement du logiciel et de son registre de clés.
-
-Le serveur conserve les comptes, sessions, statuts de facturation, circuits publics et fichiers explicitement enregistrés. Les constantes, noms et descriptions des circuits sont publics : ne pas y placer de secrets. Un fichier n’est pas considéré comme vérifié simplement parce qu’il est enregistré.
-
-## Sens d’une preuve réutilisable
-
-Une preuve démontre que la règle produit le résultat annoncé pour ses paramètres publics et des valeurs privées. Avec des entrées déclarées, elle ne garantit pas leur véracité, leur origine ni leur appartenance à la personne qui présente le fichier.
-
-Le modèle de majorité compare une date de naissance privée à une date limite publique. Le destinataire doit vérifier la cohérence de cette limite avec son seuil et sa date de référence. Le titre « majorité » n’est pas une garantie. Le fichier n’expire pas automatiquement : il peut être revérifié dans six mois, mais la pertinence dépend de ses paramètres. Une preuve réutilisable peut être copiée et corrélée.
-
-## Sources signées et futurs connecteurs
-
-Les circuits acceptent les entrées déclarées et les entrées signées par une source approuvée. Noir / UltraHonk permet aussi de garder une entrée signée privée. L’écran de vérification affiche une origine vérifiée après contrôle de la signature, de la valeur publique, de l’expiration et du registre courant.
-
-Ajouter les **identifiants de comptes** administrateurs dans ADMIN_USER_IDS, séparés par des virgules, puis redémarrer. L’identifiant est visible dans /api/session après connexion. Une adresse e-mail non vérifiée n’accorde jamais les droits administrateur.
-
-Le registre conserve une clé publique JWK P-256 et un état approuvé/révoqué. Pour les entrées publiques, le vérificateur contrôle la signature hors du circuit et compare sa valeur au paramètre public de la preuve ZK. Pour les entrées signées privées, Noir vérifie la signature P-256 et le hachage SHA-256 dans le circuit. La valeur, la signature et l’identifiant de l’attestation restent cachés ; la source et les dates de validité restent publiques. Voir [SOURCES.md](docs/SOURCES.md).
-
-## Tests et build
+Run the project checks from the root:
 
 ```powershell
 npm run lint
 npm run format:check
 npm run test:coverage
+npm run build
 npx playwright install chromium
 npm run test:e2e
-npm run build
-npx playwright test --config playwright.built.config.mjs
+npm run test:e2e:built
 ```
 
-Tests : preuves réelles et falsifiées, paramètres publics modifiés, dates invalides, dépassements arithmétiques, types et profondeur, isolation des comptes, expiration, protection d’origine, cycle Stripe simulé, parcours navigateur complet. Le test navigateur vérifie l’absence de la date privée dans le fichier téléchargé et dans les requêtes API.
+The suites exercise real and tampered proofs, VAT totals and omissions, source revocation, browser privacy, account isolation and a simulated Stripe lifecycle. A live Stripe payment is not part of those tests. [Testing guide](docs/TESTING.md) · [Recorded security review and its limits](docs/AUDIT-SECURITE-2026-11-02.md)
 
-**npm run preview** sert le build pour un essai local en mode démonstration.
+For local use of the built app, run `npm run build` then `npm run preview`. `npm start` starts production mode and refuses demo billing; configure HTTPS `APP_URL`, Stripe and persistent `DB_PATH` first. The current SQLite and in memory controls target a single application process. Keep `.env`, `data/` and private exports out of Git. [Deployment and billing](docs/BILLING.md) · [Security and operations](docs/SECURITY.md)
 
-## Déploiement
+Noir and Barretenberg are pinned together for proof compatibility; see the [Noir examples](https://github.com/noir-lang/noir-examples) and [Barretenberg source](https://github.com/AztecProtocol/aztec-packages). Circom public parameters come from the [PSE Perpetual Powers of Tau ceremony](https://github.com/privacy-ethereum/perpetualpowersoftau#prepared-phase-2-files), with the checksum and trust assumption documented in [ENGINES.md](docs/ENGINES.md). [snarkjs documentation](https://github.com/iden3/snarkjs#readme) describes PLONK and experimental FFLONK. Circom and snarkjs are distributed under GPL-3.0; their licenses apply to distribution. The offline bundle also includes dependency and Node.js licenses. [Offline distribution](docs/OFFLINE.md)
 
-```powershell
-npm run build
-npm start
-```
-
-npm start active les contrôles de production : le mode démonstration est refusé. Configurer Stripe (mode test possible en préproduction), APP_URL en HTTPS et un stockage persistant pour DB_PATH. HOST vaut 127.0.0.1 par défaut ; le configurer si nécessaire derrière le proxy. Le proxy doit conserver COOP/COEP. Ne pas exposer le serveur de développement.
-
-Les paiements réels exigent ALLOW_LIVE_PAYMENTS=true et les clés, prix et secret webhook de l’environnement réel. Sauvegarder SQLite et utiliser un seul processus applicatif dans ce MVP. Plusieurs instances nécessiteraient une base, des limites de débit et des verrous de paiement partagés.
-
-## Limites
-
-- 12 entrées, 64 blocs, 10 niveaux, 32 éléments par liste.
-- Entiers non signés sur 32 bits ; pas de décimales, négatifs, chaînes ni expressions libres.
-- Dates entre 1900 et 2199, contrôlées dans le circuit.
-- Pas de court-circuit : une division invalide bloque aussi une branche inutilisée d’un OU.
-- Les signatures privées sont disponibles uniquement sur Noir / UltraHonk ; les connecteurs métier, le contrôle du détenteur et la protection contre la copie restent à développer.
-- Pas encore de vérification d’e-mail, récupération de mot de passe ni espace d’équipe.
-- Bibliothèques cryptographiques en préversion, verrouillées pour leur compatibilité. Une ouverture publique nécessite une revue de sécurité du produit et du compilateur.
-- Le calcul local est reproductible par quelqu’un conservant le code et le circuit. L’abonnement contrôle le service et les parcours du SaaS ; il n’est pas un verrou cryptographique sur une opération locale.
-
-### Résultats et diagnostics
-
-Les nouveaux circuits utilisent par défaut « Vrai ou faux » : une preuve valide peut démontrer que la condition est fausse. L'écran de vérification distingue ces deux informations. Les anciennes règles restent en mode « Vrai uniquement » ; ouvrez-les dans l'éditeur pour changer ce mode et enregistrer une nouvelle version.
-
-Les nouveaux fichiers de preuve contiennent un résultat booléen `result` et les entrées publiques lisibles dans `publicData`. L'encodage hexadécimal de `publicInputs` est conservé pour les moteurs cryptographiques. Aucune entrée privée n'est ajoutée à l'export.
-
-En développement, `demarrer.cmd` lance Node sans le mode `--watch`, pour éviter les redémarrages en boucle avec Vite. Vite actualise l’interface ; après une modification du serveur, du domaine partagé ou des moteurs ZK, redémarrez manuellement le serveur. Si un ancien serveur tourne déjà, arrêtez-le une fois avec **Ctrl+C**, relancez **demarrer.cmd**, puis rechargez la page. Le client détecte un serveur obsolète et affiche cette marche à suivre. Les erreurs de validation indiquent les champs concernés ; les erreurs de sauvegarde et de génération restent visibles dans leur formulaire.
-
-### Sources de confiance
-
-Le registre accepte des clés publiques P-256 approuvées par l’administrateur. Les émetteurs choisissent leur source depuis « Sources de confiance → Créer une attestation », puis un circuit qui la désigne comme autorité. Ils renseignent uniquement les champs attribués à cette source et les signent avec une seule clé privée. Une autorité externe peut importer le circuit public exporté depuis l’éditeur, sans compte ni preuve ZK. Un fichier signé est téléchargé pour chaque donnée. Le destinataire importe ce fichier dans la génération de sa preuve ; la signature manuelle y reste disponible dans un volet replié. La vérification affiche la source et contrôle les signatures, les valeurs, l’expiration et l’approbation actuelle. Les connecteurs FranceConnect, banque et facturation restent à développer. Voir [le parcours complet et le format de signature](docs/SOURCES.md).
-
-Comptes, offres, administration et configuration Stripe : [docs/BILLING.md](docs/BILLING.md).
+</details>
