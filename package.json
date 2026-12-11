@@ -71,7 +71,7 @@
   },
   "overrides": {
     "underscore": "1.13.8",
-    "minimatch": "11.0.1",
+    "minimatch": "11.0.12",
     "filelist": "2.0.2"
   }
 }
