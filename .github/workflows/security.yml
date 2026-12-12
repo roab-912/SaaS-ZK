@@ -26,7 +26,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test --config playwright.built.config.mjs tests/security.spec.mjs tests/billing.spec.mjs tests/saas.spec.mjs tests/catalog.spec.mjs tests/app.spec.mjs --grep-invert "full browser journey|mobile layout"
+      - run: npx playwright test --config playwright.built.config.mjs tests/security.spec.mjs tests/billing.spec.mjs tests/saas.spec.mjs tests/catalog.spec.mjs tests/organizations.spec.mjs tests/app.spec.mjs --grep-invert "full browser journey|mobile layout"
 
       - run: npx playwright test --config playwright.built.config.mjs tests/ubl.spec.mjs --grep "UBL errors"
   portable:

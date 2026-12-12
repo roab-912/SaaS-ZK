@@ -47,10 +47,12 @@ import { Guide } from './features/guide/GuidePage.jsx';
 import { VatDemoGuide } from './features/guide/VatDemoGuide.jsx';
 import { Dashboard } from './features/dashboard/Dashboard.jsx';
 import { AdminDashboard } from './features/admin/AdminDashboard.jsx';
+import { Organizations } from './features/account/Organizations.jsx';
 import { ProofLibrary } from './features/proofs/ProofLibrary.jsx';
 const pageTitles = {
   home: 'Vue d’ensemble',
   account: 'Mon espace',
+  organizations: 'Espaces organisation',
   circuits: 'Mes circuits',
   editor: 'Éditeur de circuit',
   generate: 'Générer une preuve',
@@ -95,6 +97,7 @@ function pageForLocation() {
   return [
     'home',
     'account',
+    'organizations',
     'billing',
     'circuits',
     'proofs',
@@ -391,6 +394,16 @@ export function App() {
         </button>
         <div className="nav-label">VOTRE ESPACE</div>
         <nav>
+          {user && (
+            <button
+              className={'nav-item ' + (page === 'organizations' ? 'active' : '')}
+              aria-current={page === 'organizations' ? 'page' : undefined}
+              onClick={() => nav('organizations')}
+            >
+              <Users size={19} />
+              Espaces organisation
+            </button>
+          )}
           {navs.map(([id, Icon, label]) => (
             <button
               key={id}
@@ -599,6 +612,12 @@ export function App() {
                   onNavigate={nav}
                 />
               )}
+              {page === 'organizations' &&
+                (user ? (
+                  <Organizations key={user.id} user={user} />
+                ) : (
+                  <Button onClick={() => nav('login')}>Se connecter</Button>
+                ))}
               {page === 'home' && (
                 <Dashboard
                   {...{ start, nav, circuits, proofs, edit, prove }}

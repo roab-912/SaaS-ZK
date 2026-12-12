@@ -5,6 +5,10 @@ const events = new Set([
   'auth.logout',
   'auth.revoke_sessions',
   'issuer.update',
+  'pilot.grant',
+  'pilot.activate',
+  'organization.member',
+  'organization.source',
   'billing.checkout',
   'billing.payment_method',
   'billing.change',
@@ -24,6 +28,7 @@ export function createAuditLogger(logger = console, now = () => new Date()) {
       )
         record[key] = details[key];
     if (typeof details.approved === 'boolean') record.approved = details.approved;
+    if (['admin', 'manager'].includes(details.role)) record.role = details.role;
     if (
       typeof details.keyHash === 'string' &&
       details.keyHash.length === 64 &&

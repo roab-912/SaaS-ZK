@@ -18,7 +18,7 @@ test('idempotent schema preserves accounts and enforces foreign keys', () => {
     db.close();
     db = openDatabase(path);
     expect(db.prepare('SELECT email FROM users WHERE id=?').get('a').email).toBe('a@test.fr');
-    expect(db.prepare('PRAGMA user_version').get().user_version).toBe(3);
+    expect(db.prepare('PRAGMA user_version').get().user_version).toBe(4);
   } finally {
     db.close();
     rmSync(dir, { recursive: true, force: true });

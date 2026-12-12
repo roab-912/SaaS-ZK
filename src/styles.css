@@ -3002,6 +3002,16 @@ button.workspace[aria-current='page'] {
 .account-panel > .button {
   margin-top: 18px;
 }
+.organization-module-choice {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+}
+.organization-module-choice input {
+  width: auto;
+  margin: 0;
+}
 .account-details {
   margin: 0;
 }
