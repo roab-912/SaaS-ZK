@@ -5,6 +5,7 @@ import { SearchField } from './components/SearchField.jsx';
 import { matchesSearch } from './lib/search.js';
 import { VatPage } from './features/vat/VatPage.jsx';
 import { VatAuthority } from './features/vat/VatAuthority.jsx';
+import { RoyaltyAuthority } from './features/royalties/RoyaltyAuthority.jsx';
 import React, { lazy, Suspense } from 'react';
 import { billingPath } from './features/billing/billing-model.js';
 const PaymentPage = lazy(() => import('./features/billing/PaymentPage.jsx'));
@@ -55,6 +56,7 @@ const pageTitles = {
   account: 'Mon espace',
   organizations: 'Espaces organisation',
   received: 'Demandes reçues',
+  'royalty-authority': 'Préparer mon lot de redevances',
   invitation: 'Votre demande de contrôle',
   circuits: 'Mes circuits',
   editor: 'Éditeur de circuit',
@@ -116,6 +118,7 @@ function pageForLocation() {
     'vat',
     'attestation',
     'vat-authority',
+    'royalty-authority',
     'demo-tva',
   ].includes(view)
     ? view
@@ -250,8 +253,11 @@ export function App() {
     };
   }, [mobile]);
   const user = session.user,
-    nav = (p) => {
-      const path = pathForPage(p);
+    nav = (p, options = {}) => {
+      const path =
+        p === 'royalty-authority' && options.requestId
+          ? '/?view=royalty-authority&request=' + encodeURIComponent(options.requestId)
+          : pathForPage(p);
       if (location.pathname.startsWith('/abonnement/')) {
         location.assign(path);
         return;
@@ -641,7 +647,20 @@ export function App() {
                 ) : (
                   <Button onClick={() => nav('login')}>Se connecter</Button>
                 ))}
-              {page === 'received' && <ReceivedRequests user={user} onAuthenticate={setAuth} />}
+              {page === 'received' && (
+                <ReceivedRequests
+                  user={user}
+                  onAuthenticate={setAuth}
+                  onPrepareRoyalty={(requestId) => nav('royalty-authority', { requestId })}
+                />
+              )}
+              {page === 'royalty-authority' && (
+                <RoyaltyAuthority
+                  requestId={new URLSearchParams(location.search).get('request') ?? ''}
+                  onBack={() => nav('received')}
+                  onManageSources={() => nav('issuers')}
+                />
+              )}
               {page === 'invitation' && (
                 <InvitationLanding
                   credential={invitationCredential}

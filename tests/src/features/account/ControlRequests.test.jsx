@@ -109,3 +109,30 @@ test('an invited account with several companies must identify the target company
   await user.click(screen.getByRole('button', { name: 'Accepter et ouvrir mon dossier' }));
   expect(api).toHaveBeenCalledWith('/invitations/' + id + '/accept', { recipientOrgId: 'org-a' });
 });
+
+test('a recipient opens the guided redevance import only for an accepted 1.4 request', async () => {
+  const request = {
+    id: 'royalty-request',
+    invitation_id: id,
+    organization: 'Atelier Clair',
+    partner: 'Maison Rive',
+    module: 'royalties',
+    version: 2,
+    moduleTitle: 'Redevances sur ventes',
+    state: 'inProgress',
+    period_start: '2026-01-01',
+    period_end: '2026-03-31',
+    due_date: '2026-04-15',
+    source_mode: 'signed',
+    issuer_id: 'cabinet-compta',
+    parameters: { productReference: 'SKU-A' },
+    required_documents: ['Factures UBL'],
+  };
+  api.mockImplementation(async (path) => (path === '/received-requests' ? [request] : []));
+  const onPrepareRoyalty = vi.fn();
+  render(<ReceivedRequests user={{ id: 'user-1' }} onPrepareRoyalty={onPrepareRoyalty} />);
+  await userEvent
+    .setup()
+    .click(await screen.findByRole('button', { name: 'Préparer mon lot de redevances' }));
+  expect(onPrepareRoyalty).toHaveBeenCalledWith('royalty-request');
+});

@@ -20,6 +20,45 @@ test('import accepts UBL XML documents and enforces count, size and cancellation
   await expect(importUblFiles([{ ...f[0], size: 25000001 }], options)).rejects.toThrow(/25 Mo/);
 });
 
+test('royalty imports keep seller references and linked credits in the private local draft', async () => {
+  const files = ublFiles();
+  const imported = await importUblFiles(files, { ...options, includeRoyaltyLines: true });
+  expect(imported.royaltyDraft.lines).toHaveLength(4);
+  expect(imported.royaltyDraft.lines[0]).toMatchObject({
+    kind: 'sale',
+    productReference: 'REF-DEMO-1',
+    netCents: 10000,
+  });
+  expect(imported.royaltyDraft.lines[2]).toMatchObject({
+    kind: 'credit',
+    productReference: 'REF-DEMO-1',
+    creditReference: imported.draft.invoices[0].id,
+  });
+  expect(imported.documents).toHaveLength(2);
+  expect(imported.royaltyDraft.lines.map((line) => line.kind)).toEqual([
+    'sale', 'sale', 'credit', 'credit',
+  ]);
+});
+
+test('royalty UBL import refuses missing product references and unventilated document adjustments', async () => {
+  const xml = new TextDecoder().decode(ublFiles(1)[0].bytes);
+  const missingReference = xml.replace(
+    '<cac:SellersItemIdentification><cbc:ID>REF-DEMO-1</cbc:ID></cac:SellersItemIdentification>',
+    '',
+  );
+  await expect(
+    importUblFiles([xmlFile(missingReference)], { ...options, includeRoyaltyLines: true }),
+  ).rejects.toThrow(/SellersItemIdentification/);
+  const mismatchedLine = xml.replace(
+    '<cbc:LineExtensionAmount currencyID="EUR">100.00</cbc:LineExtensionAmount>',
+    '<cbc:LineExtensionAmount currencyID="EUR">99.00</cbc:LineExtensionAmount>',
+  );
+  await expect(
+    importUblFiles([xmlFile(mismatchedLine)], { ...options, includeRoyaltyLines: true }),
+  ).rejects.toThrow(/base taxable/);
+  expect((await importUblFiles(ublFiles(1), options)).royaltyDraft).toBeUndefined();
+});
+
 test('JSON invoice drafts are rejected even when renamed to .xml', async () => {
   const bytes = new TextEncoder().encode(
     JSON.stringify({ format: 'clair-vat-draft/1', invoices: [] }),

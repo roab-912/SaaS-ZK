@@ -215,9 +215,8 @@ test('VAT progress follows the worker and cancellation releases the reservation'
     await userEvent.upload(screen.getByLabelText('Lot de factures certifié'), file);
     await screen.findByLabelText('TVA collectée en euros');
     await userEvent.click(screen.getByRole('button', { name: 'Générer la preuve TVA' }));
-    expect(await screen.findByText('Création de la preuve')).toHaveAttribute(
-      'aria-current',
-      'step',
+    await waitFor(() =>
+      expect(screen.getByText('Création de la preuve')).toHaveAttribute('aria-current', 'step'),
     );
     expect(screen.getByRole('progressbar')).toHaveAttribute('value', '3');
     await userEvent.click(screen.getByRole('button', { name: 'Annuler' }));

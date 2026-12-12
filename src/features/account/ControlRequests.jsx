@@ -268,7 +268,7 @@ export function InvitationLanding({ credential, user, onAuthenticate, onAccepted
   );
 }
 
-export function ReceivedRequests({ user, onAuthenticate }) {
+export function ReceivedRequests({ user, onAuthenticate, onPrepareRoyalty }) {
   const [requests, setRequests] = useState([]);
   const [organizations, setOrganizations] = useState([]);
   const [selectedOrgs, setSelectedOrgs] = useState({});
@@ -355,6 +355,19 @@ export function ReceivedRequests({ user, onAuthenticate }) {
           {request.required_documents.length > 0 && (
             <p>À préparer : {request.required_documents.join(' ')}</p>
           )}
+          {request.module === 'royalties' &&
+            request.version >= 2 &&
+            request.state === 'inProgress' && (
+              <div className="account-panel">
+                <p className="help">
+                  Importez vos factures UBL. Les lignes restent sur votre appareil ; vous pourrez
+                  préparer un lot déclaré ou signé selon la demande.
+                </p>
+                <Button onClick={() => onPrepareRoyalty?.(request.id)}>
+                  Préparer mon lot de redevances
+                </Button>
+              </div>
+            )}
           {request.state === 'invited' && (
             <div className="account-panel">
               <CompanyChoice

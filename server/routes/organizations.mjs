@@ -18,6 +18,7 @@ const terms = z
   .refine((p) => p.starts <= p.ends && new Set(p.modules).size === p.modules.length);
 const draft = z.strictObject({
   module: moduleId,
+  version: z.int().positive().max(100).optional(),
   partner: text,
   contact: email,
   periodStart: z.iso.date(),
@@ -136,12 +137,12 @@ export function registerOrganizationRoutes(app, { repo, sessions, audit, config 
   });
   app.post(root + '/:org/drafts', (req, res) => {
     const data = input(() => draft.parse(req.body));
-    getControl(data.module, 1);
+    getControl(data.module, data.version ?? (data.module === 'royalties' ? 2 : 1));
     res.status(201).json(repo.createControlDraft(req.params.org, req.user.id, data, Date.now()));
   });
   app.patch(root + '/:org/requests/:request/draft', (req, res) => {
     const data = input(() => draft.parse(req.body));
-    getControl(data.module, 1);
+    getControl(data.module, data.version ?? (data.module === 'royalties' ? 2 : 1));
     res.json(
       repo.updateControlDraft(req.params.org, req.params.request, req.user.id, data, Date.now()),
     );
