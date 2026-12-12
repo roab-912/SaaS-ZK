@@ -60,6 +60,7 @@ test('logout from every device is accessible from the subscription page', async 
       ).status(),
     ).toBe(200);
     await page.goto('/?view=billing');
+    await page.getByText('Sécurité du compte', { exact: true }).click();
     await page.getByRole('button', { name: 'Se déconnecter de tous les appareils' }).click();
     await expect(page).toHaveURL('/connexion');
     expect((await other.request.get('http://localhost:3001/api/circuits')).status()).toBe(401);
