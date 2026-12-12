@@ -4,7 +4,7 @@ Le MVP conserve ses écrans, classes CSS, routes HTTP et tables SQLite. Les enve
 
 ## Responsabilités
 
-Le [contrat des demandes de contrôle](CONTROLES.md) définit les modules TVA et Redevances, le contexte versionné des dossiers et les règles de réservation du parcours financé.
+Le [contrat des demandes de contrôle](CONTROLES.md) définit les modules TVA et Redevances, le contexte versionné des dossiers et les règles de réservation du parcours financé. Depuis la migration 4, les espaces organisation isolent les membres, les devis pilotes et les contrôles financés. Voir [Espaces organisation](ORGANISATIONS.md).
 
 | Couche              | Emplacement                                | Responsabilité                                                                     |
 | ------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------- |
@@ -15,7 +15,7 @@ Le [contrat des demandes de contrôle](CONTROLES.md) définit les modules TVA et
 | Application ZK      | zk/operations.mjs, zk/registry.mjs         | Contrat commun et sélection explicite d’un moteur approuvé                         |
 | Adaptateur Noir     | zk/noir/                                   | Traduction Noir, compilation, WASM et preuve UltraHonk                             |
 | Composition HTTP    | server/app.mjs                             | Assemblage des dépendances et ordre des middlewares                                |
-| Routes              | server/routes/                             | Authentification, facturation, circuits/preuves et émetteurs                       |
+| Routes              | server/routes/                             | Authentification, facturation, organisations, circuits/preuves et émetteurs        |
 | Services serveur    | server/billing.mjs, server/compiler.mjs    | Cycle Stripe et compilation bornée/cachée                                          |
 | Persistance         | server/database.mjs, server/repository.mjs | Schéma, migration idempotente et requêtes SQL paramétrées                          |
 

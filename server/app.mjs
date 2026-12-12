@@ -9,6 +9,7 @@ import { createCompiler } from './compiler.mjs';
 import { createBilling } from './billing.mjs';
 import { errorHandler } from './errors.mjs';
 import { registerAdminRoutes } from './routes/admin.mjs';
+import { registerOrganizationRoutes } from './routes/organizations.mjs';
 import { registerAuthRoutes } from './routes/auth.mjs';
 import { registerBillingWebhook, registerBillingRoutes } from './routes/billing.mjs';
 import { registerWorkspaceRoutes } from './routes/workspace.mjs';
@@ -53,6 +54,7 @@ export function createApp(options = {}) {
   app.use('/api', sessions.attach);
   registerAuthRoutes(app, dependencies);
   registerAdminRoutes(app, dependencies);
+  registerOrganizationRoutes(app, dependencies);
   registerBillingRoutes(app, dependencies);
   registerWorkspaceRoutes(app, dependencies);
   registerIssuerRoutes(app, dependencies);
