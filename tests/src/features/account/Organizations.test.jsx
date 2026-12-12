@@ -56,6 +56,7 @@ test('a manager switches organization and prepares a draft using its enabled mod
         expect
           .objectContaining({
             module: 'royalties',
+            version: 2,
             partner: 'ACME',
             contact: 'client@example.test',
             sourceMode: 'declared',

@@ -78,7 +78,7 @@ test('unknown versions, unsigned VAT, private extras and invalid terms are refus
   for (const invalid of [
     vat,
     { ...request, moduleId: 'other' },
-    { ...request, moduleVersion: 2 },
+    { ...request, moduleVersion: 3 },
     { ...request, invitationSecret: 'private' },
     { ...request, periodStart: '2026-04-01' },
     { ...request, periodStart: '2026-02-31' },
@@ -87,6 +87,18 @@ test('unknown versions, unsigned VAT, private extras and invalid terms are refus
     ),
   ])
     await expect(controlContextHash(invalid)).rejects.toThrow();
+});
+
+test('royalty lot v1.4 has its own control version and private file contract', async () => {
+  expect(getControl('royalties', 1).privateFormat).toBe('clair-royalty-lines/1');
+  expect(getControl('royalties', 2)).toMatchObject({
+    privateFormat: 'clair-royalty-lot/1',
+    version: 2,
+    sourceModes: ['declared', 'signed'],
+  });
+  expect(await controlContextHash({ ...request, moduleVersion: 2 })).not.toBe(
+    await controlContextHash(request),
+  );
 });
 
 test('two local module definitions share one invitation and usage lifecycle', async () => {

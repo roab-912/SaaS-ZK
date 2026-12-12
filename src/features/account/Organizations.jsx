@@ -56,6 +56,9 @@ function ActionForm({ title, children, submitLabel, onSave }) {
 
 function ControlDraftComposer({ period, issuers, initial, organizationName, onSave, onCancel }) {
   const [module, setModule] = useState(initial?.module ?? period.modules[0]);
+  const [controlVersion, setControlVersion] = useState(
+    initial?.version ?? ((initial?.module ?? period.modules[0]) === 'royalties' ? 2 : 1),
+  );
   const [sourceMode, setSourceMode] = useState(
     module === 'vat' ? 'signed' : (initial?.source_mode ?? 'declared'),
   );
@@ -63,7 +66,7 @@ function ControlDraftComposer({ period, issuers, initial, organizationName, onSa
   const [error, setError] = useState('');
   const [saved, setSaved] = useState('');
   const today = new Date().toISOString().slice(0, 10);
-  const control = getControl(module, initial?.version ?? 1);
+  const control = getControl(module, controlVersion);
   const defaultStart = initial?.period_start >= today ? initial.period_start : today;
   const defaultEnd = initial?.period_end >= defaultStart ? initial.period_end : defaultStart;
   const defaultDue =
@@ -91,6 +94,7 @@ function ControlDraftComposer({ period, issuers, initial, organizationName, onSa
     try {
       await onSave({
         module,
+        version: controlVersion,
         partner: form.get('partner'),
         contact: form.get('contact'),
         periodStart: form.get('periodStart'),
@@ -133,8 +137,9 @@ function ControlDraftComposer({ period, issuers, initial, organizationName, onSa
           onChange={(event) => {
             const next = event.target.value;
             setModule(next);
+            setControlVersion(next === 'royalties' ? 2 : 1);
             setSourceMode(next === 'vat' ? 'signed' : 'declared');
-            setDocuments(getControl(next, 1).importGuide);
+            setDocuments(getControl(next, next === 'royalties' ? 2 : 1).importGuide);
           }}
         >
           {period.modules.map((id) => (

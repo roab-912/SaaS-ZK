@@ -1,5 +1,6 @@
 import { isProofStage } from '../shared/proof-progress.mjs';
 import { prepareVatDraft } from '../zk/noir/vat-runtime.mjs';
+import { prepareRoyaltyDraft, royaltyWitness } from '../zk/noir/royalties-runtime.mjs';
 import { createEngineRegistry } from '../zk/registry.mjs';
 import { executeZkOperation } from '../zk/operations.mjs';
 import { noirBrowser } from '../zk/noir/browser.mjs';
@@ -33,6 +34,10 @@ self.onmessage = async ({ data }) => {
     const result =
       data?.mode === 'vat-commit'
         ? await prepareVatDraft(data.draft)
+        : data?.mode === 'royalties-commit'
+          ? await prepareRoyaltyDraft(data.draft)
+          : data?.mode === 'royalties-verify'
+            ? await royaltyWitness(data.lot, data.capacity)
         : await executeZkOperation(data, registry, (message, stage) =>
             self.postMessage({
               type: 'progress',

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { canonical } from './circuit-model.mjs';
 import { policySchema } from './attestations.mjs';
 import { vatCircuit } from './vat.mjs';
+import { ROYALTY_LOT_FORMAT } from './royalties.mjs';
 
 const identifier = z
   .string()
@@ -55,7 +56,7 @@ export const VAT_CONTROL = Object.freeze({
   requestCircuit: null,
 });
 
-const royalties = Object.freeze({
+const royaltiesV1 = Object.freeze({
   id: 'royalties',
   version: 1,
   title: 'Redevances sur ventes',
@@ -74,6 +75,13 @@ const royalties = Object.freeze({
   }),
   requestCircuit: null,
 });
+const royaltiesV2 = Object.freeze({
+  ...royaltiesV1,
+  version: 2,
+  importGuide:
+    'Importez vos factures UBL 2.1, avec la référence vendeur sur chaque ligne. Les fichiers sont vérifiés sur votre appareil.',
+  privateFormat: ROYALTY_LOT_FORMAT,
+});
 
 // Only application-owned definitions are registered. Files never supply modules or keys.
 export function createControlCatalog(definitions) {
@@ -90,7 +98,7 @@ export function createControlCatalog(definitions) {
   };
 }
 
-export const getControl = createControlCatalog([VAT_CONTROL, royalties]);
+export const getControl = createControlCatalog([VAT_CONTROL, royaltiesV1, royaltiesV2]);
 
 export async function controlContextHash(raw, lookup = getControl) {
   const parsed = context.parse(raw);

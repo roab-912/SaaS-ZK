@@ -237,6 +237,60 @@ export async function normalizeUbl(parsed) {
   };
   return { companyId, invoice, originalId, profile };
 }
+
+export function normalizeUblRoyaltyLines(parsed, invoice) {
+  const { doc, kind } = parsed;
+  const root = doc.documentElement;
+  if (children(root, 'cac', 'AllowanceCharge').length)
+    throw Error(
+      'UBL : les remises ou frais globaux doivent être ventilés par ligne avant le calcul des redevances.',
+    );
+  const lineName = kind === 'credit' ? 'CreditNoteLine' : 'InvoiceLine';
+  const sourceLines = children(root, 'cac', lineName);
+  if (!sourceLines.length || sourceLines.length > 25000)
+    throw Error('UBL : le document doit contenir entre 1 et 25 000 lignes de vente.');
+  const ids = new Set();
+  let totalLineCents = 0;
+  const lines = sourceLines.map((sourceLine) => {
+    const lineId = text(sourceLine, 'cbc', 'ID');
+    if (lineId.length > 160 || ids.has(lineId))
+      throw Error('UBL : numéro de ligne trop long ou présent plusieurs fois.');
+    ids.add(lineId);
+    const item = one(sourceLine, 'cac', 'Item');
+    const sellerItem = one(item, 'cac', 'SellersItemIdentification');
+    const productReference = text(sellerItem, 'cbc', 'ID');
+    if (productReference.length > 160)
+      throw Error('UBL : référence vendeur du produit trop longue.');
+    const amount = one(sourceLine, 'cbc', 'LineExtensionAmount');
+    if (amount.getAttribute('currencyID') !== 'EUR')
+      throw Error('UBL : les montants des lignes doivent être en EUR.');
+    const netCents = ublCents(amount.textContent);
+    totalLineCents += netCents;
+    if (!Number.isSafeInteger(totalLineCents))
+      throw Error('UBL : total des lignes trop élevé pour un calcul exact.');
+    return {
+      documentId: invoice.id,
+      lineId,
+      kind: kind === 'credit' ? 'credit' : 'sale',
+      date: invoice.date,
+      productReference,
+      netCents,
+      ...(kind === 'credit' ? { creditReference: invoice.reference } : {}),
+    };
+  });
+  const totals = children(root, 'cac', 'TaxTotal');
+  if (totals.length !== 1) throw Error('UBL : impossible de rapprocher le total des lignes.');
+  const taxableCents = children(totals[0], 'cac', 'TaxSubtotal').reduce(
+    (sum, part) => sum + money(part, 'TaxableAmount'),
+    0,
+  );
+  if (!Number.isSafeInteger(taxableCents) || taxableCents !== totalLineCents)
+    throw Error(
+      'UBL : le total des lignes diffère de la base taxable. Ventilez les ajustements globaux par produit dans votre logiciel puis réexportez.',
+    );
+  return lines;
+}
+
 export function ublDraft(records, periodStart, periodEnd) {
   if (!records.length || records.length > UBL_LIMITS.files)
     throw Error('Sélectionnez entre 1 et 500 factures UBL.');

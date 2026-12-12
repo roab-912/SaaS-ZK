@@ -72,7 +72,8 @@ export function createRepository(db) {
     return source ? digest(canonical(JSON.parse(source.jwk))) : null;
   };
   const normalizeDraft = (org, data, now) => {
-    const definition = getControl(data.module, data.version ?? 1);
+    const version = data.version ?? (data.module === 'royalties' ? 2 : 1);
+    const definition = getControl(data.module, version);
     const today = new Date(now).toISOString().slice(0, 10);
     const periodStart = data.periodStart ?? today;
     const periodEnd = data.periodEnd ?? periodStart;
@@ -114,7 +115,7 @@ export function createRepository(db) {
       throw fail(400, 'La liste des pièces à préparer est invalide.');
     return {
       module: data.module,
-      version: data.version ?? 1,
+      version,
       partner: data.partner,
       contact: data.contact.toLowerCase(),
       issuer: data.issuer ?? null,
@@ -699,7 +700,7 @@ export function createRepository(db) {
       expireDueRequests(now);
       return all(
         `SELECT r.id,r.org_id,o.name AS organization,r.partner,r.module,r.version,r.state,
-        r.period_start,r.period_end,r.due_date,r.required_documents,r.source_mode,r.issuer_id,
+        r.period_start,r.period_end,r.due_date,r.required_documents,r.source_mode,r.issuer_id,r.parameters,
         r.context_hash,r.recipient_company,r.recipient_org_id,
         (SELECT id FROM control_invitations i WHERE i.request_id=r.id ORDER BY i.created_at DESC LIMIT 1) AS invitation_id
         FROM control_requests r JOIN organizations o ON o.id=r.org_id
@@ -708,6 +709,7 @@ export function createRepository(db) {
       ).map((row) => ({
         ...row,
         required_documents: JSON.parse(row.required_documents),
+        parameters: JSON.parse(row.parameters),
         moduleTitle: getControl(row.module, row.version).title,
       }));
     },

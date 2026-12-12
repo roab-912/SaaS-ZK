@@ -3,10 +3,12 @@ import {
   decodeUbl,
   parseUblXml,
   normalizeUbl,
+  normalizeUblRoyaltyLines,
   ublDraft,
   sha256Hex,
 } from '../../../shared/ubl.mjs';
 import { bytesToBase64 } from '../../../shared/vat-documents.mjs';
+import { createRoyaltyDraft } from '../../../shared/royalties.mjs';
 import { ublValidator } from '../../lib/ubl-validation.js';
 export async function importUblFiles(
   files,
@@ -15,6 +17,7 @@ export async function importUblFiles(
     periodEnd,
     validator = ublValidator,
     Parser = globalThis.DOMParser,
+    includeRoyaltyLines = false,
     isCurrent = () => true,
     onProgress = () => {},
   } = {},
@@ -29,7 +32,8 @@ export async function importUblFiles(
     throw Error('UBL : 2 Mo par fichier et 25 Mo au total au maximum.');
   const records = [],
     documents = [],
-    reports = [];
+    reports = [],
+    royaltyLines = [];
   let total = 0;
   for (const [i, file] of selected.entries()) {
     if (!isCurrent()) throw Error('Import UBL annulé.');
@@ -47,8 +51,12 @@ export async function importUblFiles(
         parsed = parseUblXml(xml, Parser);
       const report = await validator.validate(xml, parsed),
         record = await normalizeUbl(parsed);
+      const importedRoyaltyLines = includeRoyaltyLines
+        ? normalizeUblRoyaltyLines(parsed, record.invoice)
+        : [];
       if (!isCurrent()) throw Error('Import UBL annulé.');
       records.push(record);
+      royaltyLines.push(...importedRoyaltyLines);
       reports.push({ ...report, name: file.name });
       onProgress('Document vérifié : ' + file.name, { completed: i + 1, total: selected.length });
       documents.push({
@@ -64,5 +72,20 @@ export async function importUblFiles(
       throw Error(file.name + ' : ' + e.message, { cause: e });
     }
   }
-  return { draft: ublDraft(records, periodStart, periodEnd), documents, reports };
+  const draft = ublDraft(records, periodStart, periodEnd);
+  return {
+    draft,
+    documents,
+    reports,
+    ...(includeRoyaltyLines
+      ? {
+          royaltyDraft: createRoyaltyDraft({
+            companyId: draft.companyId,
+            periodStart,
+            periodEnd,
+            lines: royaltyLines,
+          }),
+        }
+      : {}),
+  };
 }
