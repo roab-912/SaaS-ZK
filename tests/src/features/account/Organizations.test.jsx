@@ -42,13 +42,35 @@ test('a manager switches organization and prepares a draft using its enabled mod
   await u.selectOptions(await screen.findByLabelText('Organisation active'), 'b');
   await screen.findByRole('heading', { name: 'Sud · Gestionnaire' });
   expect(screen.queryByText('Gérer les membres et les sources')).toBeNull();
-  await u.type(screen.getByLabelText('Référence stable de l’entreprise partenaire'), 'ACME');
-  await u.type(screen.getByLabelText('Adresse du contact'), 'client@example.test');
+  await u.type(screen.getByLabelText('Entreprise partenaire (nom ou SIREN)'), 'ACME');
+  await u.type(screen.getByLabelText('Adresse du contact invité'), 'client@example.test');
+  await u.type(screen.getByLabelText('Référence du contrat'), 'C-1');
+  await u.type(screen.getByLabelText('Référence du produit'), 'SKU-1');
+  await u.clear(screen.getByLabelText('Taux de redevance (%)'));
+  await u.type(screen.getByLabelText('Taux de redevance (%)'), '8.5');
   await u.click(screen.getByRole('button', { name: 'Enregistrer le brouillon' }));
-  expect(api).toHaveBeenCalledWith('/organizations/b/drafts', {
-    module: 'royalties',
-    partner: 'ACME',
-    contact: 'client@example.test',
-  });
-  expect(await screen.findByText('Enregistré.')).toBeVisible();
+  expect(
+    api.mock.calls.some(
+      ([path, body]) =>
+        path === '/organizations/b/drafts' &&
+        expect
+          .objectContaining({
+            module: 'royalties',
+            partner: 'ACME',
+            contact: 'client@example.test',
+            sourceMode: 'declared',
+            parameters: expect.objectContaining({
+              currency: 'EUR',
+              contractId: 'C-1',
+              contractVersion: '1',
+              productReference: 'SKU-1',
+              rateBps: 850,
+            }),
+          })
+          .asymmetricMatch(body),
+    ),
+  ).toBe(true);
+  expect(
+    await screen.findByText('Brouillon enregistré. Aucun contrôle n’a été réservé.'),
+  ).toBeVisible();
 });

@@ -1,7 +1,14 @@
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { fail } from './errors.mjs';
 import { nextControlState } from '../shared/control-lifecycle.mjs';
+import { canonical } from '../shared/circuit-model.mjs';
+import { getControl } from '../shared/control-catalog.mjs';
 const id = () => randomBytes(16).toString('hex');
+const digest = (value) => createHash('sha256').update(value).digest('hex');
+const secretMatches = (secret, expected) => {
+  if (typeof secret !== 'string' || !/^[a-f0-9]{64}$/.test(secret)) return false;
+  return timingSafeEqual(Buffer.from(digest(secret), 'hex'), Buffer.from(expected, 'hex'));
+};
 export function createRepository(db) {
   const run = (sql, ...args) => db.prepare(sql).run(...args);
   const get = (sql, ...args) => db.prepare(sql).get(...args);
@@ -36,13 +43,16 @@ export function createRepository(db) {
       day,
     );
   const reserved = "('invited','inProgress','awaitingVerification')";
-  const pilotUsage = (org, period) =>
+  const pilotUsage = (org, period, now = Date.now()) =>
     get(
       `SELECT
-    COUNT(CASE WHEN state IN ${reserved} THEN 1 END) AS reserved,
+    COUNT(CASE WHEN state IN ${reserved} AND due_date>=? THEN 1 END) AS reserved,
     COUNT(CASE WHEN state='verified' THEN 1 END) AS consumed,
-    COUNT(DISTINCT partner) AS partners FROM control_requests WHERE org_id=? AND period_id=?
+    COUNT(DISTINCT CASE WHEN state='verified' OR (state IN ${reserved} AND due_date>=?) THEN partner END) AS partners
+    FROM control_requests WHERE org_id=? AND period_id=?
     AND (state IN ${reserved} OR state='verified')`,
+      new Date(now).toISOString().slice(0, 10),
+      new Date(now).toISOString().slice(0, 10),
       org,
       period,
     );
@@ -53,6 +63,208 @@ export function createRepository(db) {
       org,
       issuer,
     );
+  const sourceKeyHash = (org, issuer) => {
+    const source = get(
+      'SELECT jwk FROM organization_sources WHERE org_id=? AND issuer_id=?',
+      org,
+      issuer,
+    );
+    return source ? digest(canonical(JSON.parse(source.jwk))) : null;
+  };
+  const normalizeDraft = (org, data, now) => {
+    const definition = getControl(data.module, data.version ?? 1);
+    const today = new Date(now).toISOString().slice(0, 10);
+    const periodStart = data.periodStart ?? today;
+    const periodEnd = data.periodEnd ?? periodStart;
+    const dueDate = data.dueDate ?? periodEnd;
+    const sourceMode =
+      data.sourceMode ?? (data.issuer ? 'signed' : data.module === 'vat' ? 'signed' : 'declared');
+    const parameters =
+      data.parameters ??
+      (data.module === 'vat'
+        ? { currency: 'EUR' }
+        : {
+            currency: 'EUR',
+            contractId: 'pilot-contract',
+            contractVersion: '1',
+            productReference: data.partner,
+            rateBps: 0,
+          });
+    if (periodStart > periodEnd || dueDate < periodEnd || dueDate < today)
+      throw fail(400, 'Vérifiez la période et la date limite.');
+    if (!definition.sourceModes.includes(sourceMode))
+      throw fail(400, 'Origine des données non acceptée pour ce contrôle.');
+    const checkedParameters = (() => {
+      try {
+        return definition.parameters.parse(parameters);
+      } catch {
+        throw fail(400, 'Les paramètres du contrôle sont incomplets ou invalides.');
+      }
+    })();
+    if (sourceMode === 'signed' && (!data.issuer || !sourceApproved(org, data.issuer)))
+      throw fail(400, 'Choisissez une source approuvée pour signer les données.');
+    if (sourceMode === 'declared' && data.issuer)
+      throw fail(400, 'Retirez la source ou choisissez les données signées.');
+    const requiredDocuments = data.requiredDocuments ?? [definition.importGuide];
+    if (
+      !Array.isArray(requiredDocuments) ||
+      requiredDocuments.length > 10 ||
+      requiredDocuments.some((document) => typeof document !== 'string' || document.length > 300)
+    )
+      throw fail(400, 'La liste des pièces à préparer est invalide.');
+    return {
+      module: data.module,
+      version: data.version ?? 1,
+      partner: data.partner,
+      contact: data.contact.toLowerCase(),
+      issuer: data.issuer ?? null,
+      periodStart,
+      periodEnd,
+      dueDate,
+      parameters: checkedParameters,
+      sourceMode,
+      requiredDocuments,
+    };
+  };
+  const makeInvitation = (requestId, actor, expiresAt, now) => {
+    const invitationId = id(),
+      secret = randomBytes(32).toString('hex');
+    run(
+      "INSERT INTO control_invitations(id,request_id,secret_hash,status,created_by,created_at,expires_at) VALUES(?,?,?,'active',?,?,?)",
+      invitationId,
+      requestId,
+      digest(secret),
+      actor,
+      now,
+      expiresAt,
+    );
+    return { id: invitationId, secret, expiresAt };
+  };
+  const transition = (org, request, event, now) => {
+    const row = get('SELECT * FROM control_requests WHERE org_id=? AND id=?', org, request);
+    if (!row) throw fail(404, 'Demande introuvable.');
+    if (get('SELECT 1 FROM control_events WHERE request_id=? AND event=?', request, event))
+      return row.state;
+    let next;
+    try {
+      next = nextControlState(row.state, event);
+    } catch {
+      throw fail(409, 'Transition incompatible.');
+    }
+    let period = row.period_id;
+    if (event === 'sent') {
+      const today = new Date(now).toISOString().slice(0, 10);
+      const pilot = currentPilot(row.org_id, today);
+      if (!pilot || !JSON.parse(pilot.modules).includes(row.module))
+        throw fail(409, 'Droit pilote indisponible.');
+      if (
+        (row.module === 'vat' || row.source_mode === 'signed') &&
+        !sourceApproved(org, row.issuer_id)
+      )
+        throw fail(409, 'Source approuvée requise.');
+      if (row.period_start < pilot.starts || row.period_end > pilot.ends)
+        throw fail(409, 'La période doit rester dans le pilote.');
+      const usage = pilotUsage(org, pilot.id, now);
+      if (usage.reserved + usage.consumed >= pilot.units)
+        throw fail(409, 'Capacité de contrôles épuisée.');
+      if (
+        usage.partners >= pilot.seats &&
+        !get(
+          `SELECT 1 FROM control_requests WHERE org_id=? AND period_id=?
+          AND partner=? AND ((state IN ${reserved} AND due_date>=?) OR state='verified')`,
+          org,
+          pilot.id,
+          row.partner,
+          today,
+        )
+      )
+        throw fail(409, 'Capacité de partenaires épuisée.');
+      period = pilot.id;
+    }
+    run(
+      'UPDATE control_requests SET state=?,period_id=? WHERE org_id=? AND id=?',
+      next,
+      period,
+      org,
+      request,
+    );
+    run('INSERT INTO control_events VALUES(?,?,?)', request, event, now);
+    return next;
+  };
+  const expireRequest = (request, now) => {
+    const row = get('SELECT id,state,due_date FROM control_requests WHERE id=?', request);
+    if (
+      !row ||
+      !['invited', 'inProgress', 'awaitingVerification'].includes(row.state) ||
+      row.due_date >= new Date(now).toISOString().slice(0, 10)
+    )
+      return false;
+    run("UPDATE control_requests SET state='expired' WHERE id=?", request);
+    run(
+      "UPDATE control_invitations SET status='expired' WHERE request_id=? AND status='active'",
+      request,
+    );
+    run('INSERT OR IGNORE INTO control_events VALUES(?,?,?)', request, 'expired', now);
+    return true;
+  };
+  const expireDueRequests = (now) => {
+    const today = new Date(now).toISOString().slice(0, 10);
+    const expired = all(
+      `SELECT id FROM control_requests WHERE state IN ${reserved} AND due_date<?`,
+      today,
+    );
+    if (expired.length)
+      atomic(() => {
+        for (const row of expired) expireRequest(row.id, now);
+      });
+  };
+  const inviteRecord = (publicId, secret) => {
+    const invitation = get('SELECT * FROM control_invitations WHERE id=?', publicId);
+    if (!invitation || !secretMatches(secret, invitation.secret_hash))
+      throw fail(404, 'Invitation introuvable ou invalide.');
+    return invitation;
+  };
+  const invitationDetails = (invitation) => {
+    const row = get(
+      `SELECT r.*,o.name AS organization_name,i.name AS issuer_name,p.quote AS pilot_quote
+      FROM control_requests r JOIN organizations o ON o.id=r.org_id
+      JOIN pilot_periods p ON p.id=r.period_id
+      LEFT JOIN issuers i ON i.id=r.issuer_id WHERE r.id=?`,
+      invitation.request_id,
+    );
+    if (!row) throw fail(404, 'Invitation introuvable ou invalide.');
+    const definition = getControl(row.module, row.version);
+    return {
+      id: invitation.id,
+      state: row.state,
+      organization: row.organization_name,
+      question: definition.question,
+      module: row.module,
+      version: row.version,
+      moduleTitle: definition.title,
+      partner: row.partner,
+      quote: row.pilot_quote,
+      funding: {
+        organization: row.organization_name,
+        quote: row.pilot_quote,
+        units: 1,
+      },
+      contact: row.contact,
+      periodStart: row.period_start,
+      periodEnd: row.period_end,
+      dueDate: row.due_date,
+      free: true,
+      importGuide: definition.importGuide,
+      requiredDocuments: JSON.parse(row.required_documents),
+      publicFields: [...definition.publicFields],
+      sourceMode: row.source_mode,
+      issuer: row.source_mode === 'signed' ? row.issuer_name : null,
+      parameters: JSON.parse(row.parameters),
+      revision: row.revision,
+      contextHash: row.context_hash,
+      expiresAt: invitation.expires_at,
+    };
+  };
   return {
     membership: member,
     listOrganizations: (user) =>
@@ -155,14 +367,15 @@ export function createRepository(db) {
       );
       if (!changes) throw fail(400, 'Source non approuvée.');
     },
-    organizationWorkspace(org, user) {
+    organizationWorkspace(org, user, now = Date.now()) {
+      expireDueRequests(now);
       const role = member(org, user)?.role;
       if (!role) throw fail(404, 'Espace introuvable.');
       const periods = all(
         'SELECT id,quote,starts,ends,units,seats,modules,activated_at FROM pilot_periods WHERE org_id=? ORDER BY starts DESC',
         org,
       ).map((p) => {
-        const usage = pilotUsage(org, p.id);
+        const usage = pilotUsage(org, p.id, now);
         return {
           ...p,
           modules: JSON.parse(p.modules),
@@ -187,81 +400,322 @@ export function createRepository(db) {
               )
             : [],
         requests: all(
-          'SELECT id,module,version,partner,contact,issuer_id,state FROM control_requests WHERE org_id=? ORDER BY rowid DESC',
+          `SELECT id,module,version,partner,contact,issuer_id,state,period_start,period_end,due_date,
+          source_mode,required_documents,parameters,revision,context_hash,recipient_user_id,recipient_company
+          FROM control_requests WHERE org_id=? ORDER BY rowid DESC`,
           org,
-        ),
+        ).map((request) => ({
+          ...request,
+          parameters: JSON.parse(request.parameters),
+          required_documents: JSON.parse(request.required_documents),
+        })),
       };
     },
-    createControlDraft(org, user, { module, partner, contact, issuer }, now) {
+    createControlDraft(org, user, data, now) {
       return atomic(() => {
         if (!member(org, user)) throw fail(404, 'Espace introuvable.');
         const pilot = currentPilot(org, new Date(now).toISOString().slice(0, 10));
-        if (!pilot || !JSON.parse(pilot.modules).includes(module))
+        if (!pilot || !JSON.parse(pilot.modules).includes(data.module))
           throw fail(409, 'Contrôle indisponible dans ce pilote.');
-        if (issuer && !sourceApproved(org, issuer))
-          throw fail(400, 'Source non approuvée pour cette organisation.');
-        run('INSERT INTO organization_partners VALUES(?,?) ON CONFLICT DO NOTHING', org, partner);
+        const draft = normalizeDraft(org, data, now);
+        if (draft.periodStart < pilot.starts || draft.periodEnd > pilot.ends)
+          throw fail(400, 'La période doit rester dans le pilote.');
+        run(
+          'INSERT INTO organization_partners VALUES(?,?) ON CONFLICT DO NOTHING',
+          org,
+          draft.partner,
+        );
         const request = id();
         run(
-          'INSERT INTO control_requests(id,org_id,partner,contact,module,version,issuer_id,created_by) VALUES(?,?,?,?,?,1,?,?)',
+          `INSERT INTO control_requests(
+            id,org_id,partner,contact,module,version,issuer_id,created_by,period_start,period_end,due_date,
+            parameters,source_mode,required_documents
+          ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
           request,
           org,
-          partner,
-          contact,
-          module,
-          issuer ?? null,
+          draft.partner,
+          draft.contact,
+          draft.module,
+          draft.version,
+          draft.issuer,
           user,
+          draft.periodStart,
+          draft.periodEnd,
+          draft.dueDate,
+          JSON.stringify(draft.parameters),
+          draft.sourceMode,
+          JSON.stringify(draft.requiredDocuments),
         );
         return { id: request, state: 'draft' };
       });
     },
-    // Called only by trusted services after authorizing the corresponding domain event.
-    // No HTTP endpoint accepts verificationSucceeded or a payer from the browser.
-    transitionControl(org, request, event, now) {
+    updateControlDraft(org, request, user, data, now) {
       return atomic(() => {
+        if (!member(org, user)) throw fail(404, 'Espace introuvable.');
         const row = get('SELECT * FROM control_requests WHERE org_id=? AND id=?', org, request);
         if (!row) throw fail(404, 'Demande introuvable.');
-        if (get('SELECT 1 FROM control_events WHERE request_id=? AND event=?', request, event))
-          return row.state;
-        let next;
-        try {
-          next = nextControlState(row.state, event);
-        } catch {
-          throw fail(409, 'Transition incompatible.');
-        }
-        let period = row.period_id;
-        if (event === 'sent') {
-          const pilot = currentPilot(row.org_id, new Date(now).toISOString().slice(0, 10));
-          if (!pilot || !JSON.parse(pilot.modules).includes(row.module))
-            throw fail(409, 'Droit pilote indisponible.');
-          if ((row.module === 'vat' || row.issuer_id) && !sourceApproved(org, row.issuer_id))
-            throw fail(409, 'Source approuvée requise.');
-          const usage = pilotUsage(org, pilot.id);
-          if (usage.reserved + usage.consumed >= pilot.units)
-            throw fail(409, 'Capacité de contrôles épuisée.');
-          if (
-            usage.partners >= pilot.seats &&
-            !get(
-              `SELECT 1 FROM control_requests WHERE org_id=? AND period_id=?
-            AND partner=? AND (state IN ${reserved} OR state='verified')`,
-              org,
-              pilot.id,
-              row.partner,
-            )
-          )
-            throw fail(409, 'Capacité de partenaires épuisée.');
-          period = pilot.id;
-        }
+        if (row.state !== 'draft')
+          throw fail(409, 'Une demande envoyée ne peut plus être modifiée.');
+        const pilot = currentPilot(org, new Date(now).toISOString().slice(0, 10));
+        if (!pilot || !JSON.parse(pilot.modules).includes(data.module))
+          throw fail(409, 'Contrôle indisponible dans ce pilote.');
+        const draft = normalizeDraft(org, data, now);
+        if (draft.periodStart < pilot.starts || draft.periodEnd > pilot.ends)
+          throw fail(400, 'La période doit rester dans le pilote.');
         run(
-          'UPDATE control_requests SET state=?,period_id=? WHERE org_id=? AND id=?',
-          next,
-          period,
+          'INSERT INTO organization_partners VALUES(?,?) ON CONFLICT DO NOTHING',
+          org,
+          draft.partner,
+        );
+        run(
+          `UPDATE control_requests SET partner=?,contact=?,module=?,version=?,issuer_id=?,
+          period_start=?,period_end=?,due_date=?,parameters=?,source_mode=?,required_documents=?,
+          revision=revision+1,context_hash=NULL WHERE org_id=? AND id=? AND state='draft'`,
+          draft.partner,
+          draft.contact,
+          draft.module,
+          draft.version,
+          draft.issuer,
+          draft.periodStart,
+          draft.periodEnd,
+          draft.dueDate,
+          JSON.stringify(draft.parameters),
+          draft.sourceMode,
+          JSON.stringify(draft.requiredDocuments),
           org,
           request,
         );
-        run('INSERT INTO control_events VALUES(?,?,?)', request, event, now);
-        return next;
+        return { id: request, state: 'draft', revision: row.revision + 1 };
       });
+    },
+    sendControl(org, request, user, now) {
+      expireDueRequests(now);
+      return atomic(() => {
+        if (!member(org, user)) throw fail(404, 'Espace introuvable.');
+        const row = get('SELECT * FROM control_requests WHERE org_id=? AND id=?', org, request);
+        if (!row) throw fail(404, 'Demande introuvable.');
+        if (row.state !== 'draft') throw fail(409, 'Cette demande a déjà été envoyée.');
+        transition(org, request, 'sent', now);
+        const sent = get('SELECT * FROM control_requests WHERE id=?', request);
+        const organization = get('SELECT name FROM organizations WHERE id=?', org);
+        const quote = get('SELECT quote FROM pilot_periods WHERE id=?', sent.period_id);
+        const definition = getControl(sent.module, sent.version);
+        const source =
+          sent.source_mode === 'signed'
+            ? {
+                mode: 'signed',
+                issuerId: sent.issuer_id,
+                keyHash: sourceKeyHash(sent.org_id, sent.issuer_id),
+                ownerId: sent.partner,
+                independentRequired: false,
+              }
+            : { mode: 'declared' };
+        const context = {
+          requestId: sent.id,
+          revision: sent.revision,
+          organizationId: sent.org_id,
+          partnerId: sent.partner,
+          moduleId: sent.module,
+          moduleVersion: sent.version,
+          periodStart: sent.period_start,
+          periodEnd: sent.period_end,
+          dueDate: sent.due_date,
+          source,
+          parameters: JSON.parse(sent.parameters),
+        };
+        const snapshot = {
+          context,
+          payerName: organization.name,
+          funding: {
+            organizationId: sent.org_id,
+            organizationName: organization.name,
+            periodId: sent.period_id,
+            quote: quote.quote,
+            units: 1,
+          },
+          recipientEmail: sent.contact,
+          requiredDocuments: JSON.parse(sent.required_documents),
+          publicFields: [...definition.publicFields],
+        };
+        const contextHash = digest(canonical(['clair-control-context/1', context]));
+        run('UPDATE control_requests SET context_hash=? WHERE id=?', contextHash, request);
+        run(
+          'INSERT INTO control_request_revisions VALUES(?,?,?,?,?,?)',
+          request,
+          sent.revision,
+          JSON.stringify(snapshot),
+          contextHash,
+          user,
+          now,
+        );
+        const recipient = get('SELECT id FROM users WHERE email=?', sent.contact);
+        if (recipient)
+          run('UPDATE control_requests SET recipient_user_id=? WHERE id=?', recipient.id, request);
+        const invite = makeInvitation(
+          request,
+          user,
+          Date.parse(sent.due_date + 'T23:59:59.999Z'),
+          now,
+        );
+        return {
+          requestId: request,
+          state: 'invited',
+          revision: sent.revision,
+          contextHash,
+          invitation: invite,
+        };
+      });
+    },
+    previewInvitation(publicId, secret, userId, now) {
+      expireDueRequests(now);
+      const invitation = inviteRecord(publicId, secret);
+      const row = get('SELECT * FROM control_requests WHERE id=?', invitation.request_id);
+      if (invitation.status === 'active' && invitation.expires_at <= now) {
+        atomic(() => expireRequest(invitation.request_id, now));
+        throw fail(410, 'Cette invitation a expiré.');
+      }
+      if (row?.state === 'expired') throw fail(410, 'Cette invitation a expiré.');
+      if (row?.state === 'cancelled' || row?.state === 'declined')
+        throw fail(404, 'Invitation introuvable ou invalide.');
+      if (
+        invitation.status !== 'active' &&
+        !(invitation.status === 'accepted' && row?.recipient_user_id === userId)
+      )
+        throw fail(404, 'Invitation introuvable ou invalide.');
+      if (row?.recipient_user_id && userId && row.recipient_user_id !== userId)
+        throw fail(404, 'Invitation introuvable ou invalide.');
+      return invitationDetails(invitation);
+    },
+    respondToInvitation(publicId, secret, userId, decision, recipientOrgId, company, now) {
+      expireDueRequests(now);
+      return atomic(() => {
+        const invitation = get('SELECT * FROM control_invitations WHERE id=?', publicId);
+        if (!invitation) throw fail(404, 'Invitation introuvable ou invalide.');
+        const row = get('SELECT * FROM control_requests WHERE id=?', invitation.request_id);
+        if (!row) throw fail(404, 'Invitation introuvable ou invalide.');
+        if (
+          decision === 'accept' &&
+          invitation.status === 'accepted' &&
+          row.recipient_user_id === userId
+        ) {
+          if (row.state === 'expired') throw fail(410, 'Cette invitation a expiré.');
+          if (['inProgress', 'awaitingVerification', 'verified'].includes(row.state))
+            return invitationDetails(invitation);
+          throw fail(404, 'Invitation introuvable ou invalide.');
+        }
+        if (invitation.status !== 'active' || invitation.expires_at <= now)
+          throw fail(410, 'Cette invitation a expiré ou a déjà été utilisée.');
+        if (row.recipient_user_id && row.recipient_user_id !== userId)
+          throw fail(404, 'Invitation introuvable ou invalide.');
+        if (secret) {
+          if (!secretMatches(secret, invitation.secret_hash))
+            throw fail(404, 'Invitation introuvable ou invalide.');
+        } else if (row.recipient_user_id !== userId) {
+          throw fail(404, 'Invitation introuvable ou invalide.');
+        }
+        const actor = get('SELECT email FROM users WHERE id=?', userId);
+        if (!actor || actor.email.toLowerCase() !== row.contact.toLowerCase())
+          throw fail(403, 'Connectez-vous avec l’adresse invitée pour continuer.');
+        if (row.due_date < new Date(now).toISOString().slice(0, 10)) {
+          expireRequest(row.id, now);
+          throw fail(410, 'Cette invitation a expiré.');
+        }
+        if (decision === 'accept') {
+          let selectedOrg = recipientOrgId
+            ? get('SELECT id,name FROM organizations WHERE id=?', recipientOrgId)
+            : null;
+          const memberships = all(
+            `SELECT o.id,o.name FROM organizations o JOIN organization_members m ON m.org_id=o.id
+            WHERE m.user_id=? ORDER BY o.name,o.id`,
+            userId,
+          );
+          if (recipientOrgId && (!selectedOrg || !member(recipientOrgId, userId)))
+            throw fail(404, 'Choisissez un espace auquel vous avez accès.');
+          if (!recipientOrgId && memberships.length === 1) selectedOrg = memberships[0];
+          if (!recipientOrgId && memberships.length > 1)
+            throw fail(400, 'Choisissez l’entreprise à laquelle cette demande s’adresse.');
+          const recipientCompany = selectedOrg?.name ?? company?.trim();
+          if (!recipientCompany || recipientCompany.length > 128)
+            throw fail(400, 'Indiquez le nom de votre entreprise.');
+          run(
+            'UPDATE control_requests SET recipient_user_id=?,recipient_org_id=?,recipient_company=? WHERE id=?',
+            userId,
+            selectedOrg?.id ?? null,
+            recipientCompany,
+            row.id,
+          );
+          transition(row.org_id, row.id, 'accepted', now);
+          run(
+            "UPDATE control_invitations SET status='accepted',responded_by=? WHERE id=?",
+            userId,
+            publicId,
+          );
+        } else if (decision === 'decline') {
+          run('UPDATE control_requests SET recipient_user_id=? WHERE id=?', userId, row.id);
+          transition(row.org_id, row.id, 'declined', now);
+          run(
+            "UPDATE control_invitations SET status='declined',responded_by=? WHERE id=?",
+            userId,
+            publicId,
+          );
+        } else {
+          throw fail(400, 'Réponse non reconnue.');
+        }
+        return invitationDetails(invitation);
+      });
+    },
+    renewInvitation(org, request, user, now) {
+      return atomic(() => {
+        if (!member(org, user)) throw fail(404, 'Espace introuvable.');
+        const row = get('SELECT * FROM control_requests WHERE org_id=? AND id=?', org, request);
+        if (!row) throw fail(404, 'Demande introuvable.');
+        if (row.state !== 'invited' || row.due_date < new Date(now).toISOString().slice(0, 10))
+          throw fail(409, 'Cette demande ne peut plus être relancée.');
+        run(
+          "UPDATE control_invitations SET status='revoked' WHERE request_id=? AND status='active'",
+          request,
+        );
+        const invitation = makeInvitation(
+          request,
+          user,
+          Date.parse(row.due_date + 'T23:59:59.999Z'),
+          now,
+        );
+        return { requestId: request, invitation };
+      });
+    },
+    cancelControl(org, request, user, now) {
+      return atomic(() => {
+        if (!member(org, user)) throw fail(404, 'Espace introuvable.');
+        const state = transition(org, request, 'cancelled', now);
+        run(
+          "UPDATE control_invitations SET status='revoked' WHERE request_id=? AND status='active'",
+          request,
+        );
+        return { state };
+      });
+    },
+    listReceivedRequests(user, now = Date.now()) {
+      expireDueRequests(now);
+      return all(
+        `SELECT r.id,r.org_id,o.name AS organization,r.partner,r.module,r.version,r.state,
+        r.period_start,r.period_end,r.due_date,r.required_documents,r.source_mode,r.issuer_id,
+        r.context_hash,r.recipient_company,r.recipient_org_id,
+        (SELECT id FROM control_invitations i WHERE i.request_id=r.id ORDER BY i.created_at DESC LIMIT 1) AS invitation_id
+        FROM control_requests r JOIN organizations o ON o.id=r.org_id
+        WHERE r.recipient_user_id=? ORDER BY r.due_date,r.created_by,r.id`,
+        user,
+      ).map((row) => ({
+        ...row,
+        required_documents: JSON.parse(row.required_documents),
+        moduleTitle: getControl(row.module, row.version).title,
+      }));
+    },
+    // Called only by trusted services after authorizing the corresponding domain event.
+    // No HTTP endpoint accepts verificationSucceeded or a payer from the browser.
+    transitionControl(org, request, event, now) {
+      if (event === 'sent') expireDueRequests(now);
+      return atomic(() => transition(org, request, event, now));
     },
     userById: (userId) => get('SELECT * FROM users WHERE id=?', userId),
     updatePassword: (userId, previous, next) =>

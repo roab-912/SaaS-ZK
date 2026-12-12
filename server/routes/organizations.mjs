@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { getControl } from '../../shared/control-catalog.mjs';
-import { fail } from '../errors.mjs';
+import { fail, input } from '../errors.mjs';
+import { createLimit } from '../security.mjs';
 
 const text = z.string().trim().min(1).max(128);
 const email = z.email().max(254).toLowerCase();
@@ -19,11 +20,64 @@ const draft = z.strictObject({
   module: moduleId,
   partner: text,
   contact: email,
+  periodStart: z.iso.date(),
+  periodEnd: z.iso.date(),
+  dueDate: z.iso.date(),
+  parameters: z.record(z.string(), z.unknown()),
+  sourceMode: z.enum(['declared', 'signed']),
   issuer: text.optional(),
+  requiredDocuments: z.array(z.string().trim().min(1).max(300)).max(10),
+});
+const invitation = z.strictObject({
+  id: z.string().regex(/^[a-f0-9]{32}$/),
+  secret: z.string().regex(/^[a-f0-9]{64}$/),
+});
+const response = z.strictObject({
+  secret: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
+  recipientOrgId: text.optional(),
+  company: text.optional(),
 });
 
-export function registerOrganizationRoutes(app, { repo, sessions, audit }) {
+export function registerOrganizationRoutes(app, { repo, sessions, audit, config }) {
   const root = '/api/organizations';
+  app.post('/api/invitations/preview', createLimit(20, 15 * 60000), (req, res) => {
+    const data = invitation.parse(req.body);
+    res.json(repo.previewInvitation(data.id, data.secret, req.user?.id, Date.now()));
+  });
+  app.get('/api/received-requests', sessions.auth, (req, res) =>
+    res.json(repo.listReceivedRequests(req.user.id, Date.now())),
+  );
+  app.post('/api/invitations/:id/accept', sessions.auth, createLimit(20), (req, res) => {
+    const data = response.parse(req.body);
+    const result = repo.respondToInvitation(
+      req.params.id,
+      data.secret,
+      req.user.id,
+      'accept',
+      data.recipientOrgId,
+      data.company,
+      Date.now(),
+    );
+    audit('control_request.accepted', { actorId: req.user.id, targetId: result.id });
+    res.json(result);
+  });
+  app.post('/api/invitations/:id/decline', sessions.auth, createLimit(20), (req, res) => {
+    const data = response.parse(req.body);
+    const result = repo.respondToInvitation(
+      req.params.id,
+      data.secret,
+      req.user.id,
+      'decline',
+      undefined,
+      undefined,
+      Date.now(),
+    );
+    audit('control_request.declined', { actorId: req.user.id, targetId: req.params.id });
+    res.json(result);
+  });
   app.use(root, sessions.auth);
   app.get(root, (req, res) => res.json(repo.listOrganizations(req.user.id)));
   app.post(root, (req, res) => {
@@ -81,8 +135,49 @@ export function registerOrganizationRoutes(app, { repo, sessions, audit }) {
     res.json({ ok: true });
   });
   app.post(root + '/:org/drafts', (req, res) => {
-    const data = draft.parse(req.body);
+    const data = input(() => draft.parse(req.body));
     getControl(data.module, 1);
     res.status(201).json(repo.createControlDraft(req.params.org, req.user.id, data, Date.now()));
+  });
+  app.patch(root + '/:org/requests/:request/draft', (req, res) => {
+    const data = input(() => draft.parse(req.body));
+    getControl(data.module, 1);
+    res.json(
+      repo.updateControlDraft(req.params.org, req.params.request, req.user.id, data, Date.now()),
+    );
+  });
+  app.post(root + '/:org/requests/:request/send', (req, res) => {
+    if (Object.keys(req.body ?? {}).length) throw fail(400, 'La requête doit être vide.');
+    const sent = repo.sendControl(req.params.org, req.params.request, req.user.id, Date.now());
+    audit('control_request.sent', { actorId: req.user.id, targetId: sent.requestId });
+    const link =
+      new URL('/invitation', config.appUrl).toString() +
+      '#' +
+      sent.invitation.id +
+      '.' +
+      sent.invitation.secret;
+    res.status(201).json({ ...sent, link });
+  });
+  app.post(root + '/:org/requests/:request/invitations/renew', (req, res) => {
+    const renewed = repo.renewInvitation(
+      req.params.org,
+      req.params.request,
+      req.user.id,
+      Date.now(),
+    );
+    audit('control_invitation.renewed', { actorId: req.user.id, targetId: renewed.requestId });
+    const link =
+      new URL('/invitation', config.appUrl).toString() +
+      '#' +
+      renewed.invitation.id +
+      '.' +
+      renewed.invitation.secret;
+    res.json({ ...renewed, link });
+  });
+  app.post(root + '/:org/requests/:request/cancel', (req, res) => {
+    if (Object.keys(req.body ?? {}).length) throw fail(400, 'La requête doit être vide.');
+    const result = repo.cancelControl(req.params.org, req.params.request, req.user.id, Date.now());
+    audit('control_request.cancelled', { actorId: req.user.id, targetId: req.params.request });
+    res.json(result);
   });
 }

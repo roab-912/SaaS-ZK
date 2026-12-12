@@ -51,7 +51,23 @@ test('a scoped pilot can be provisioned, activated and used by a manager without
         .status,
     ).toBe(200);
     const activate = path + '/periods/' + period + '/activate';
-    const draft = { partner: 'SIREN-1', contact: 'supplier@example.test', module: 'royalties' };
+    const draft = {
+      partner: 'SIREN-1',
+      contact: 'supplier@example.test',
+      module: 'royalties',
+      periodStart: day,
+      periodEnd: day,
+      dueDate: day,
+      parameters: {
+        currency: 'EUR',
+        contractId: 'C-1',
+        contractVersion: '1',
+        productReference: 'SKU-1',
+        rateBps: 1000,
+      },
+      sourceMode: 'declared',
+      requiredDocuments: ['Relevé de ventes'],
+    };
     expect((await post(path + '/drafts', manager.cookie, draft)).status).toBe(409);
     expect((await post(activate, manager.cookie, {})).status).toBe(403);
     expect((await post(activate, owner.cookie, {})).status).toBe(200);
