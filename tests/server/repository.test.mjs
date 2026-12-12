@@ -30,12 +30,17 @@ test('partner places, original funding period, retry and rollback are isolated f
     const a = pilot(repo, owner, 'A'),
       b = pilot(repo, owner, 'B');
     const draft = (org, partner, contact) =>
-      repo.createControlDraft(org, owner, { module: 'royalties', partner, contact }, now).id;
+      repo.createControlDraft(
+        org,
+        owner,
+        { module: 'royalties', partner, contact, dueDate: '2026-04-30' },
+        now,
+      ).id;
     const one = draft(a, 'partner', 'one@test.fr'),
       two = draft(a, 'partner', 'two@test.fr'),
       three = draft(a, 'other', 'one@test.fr');
     const other = draft(b, 'partner', 'one@test.fr');
-    const balance = (org) => repo.organizationWorkspace(org, owner).periods[0];
+    const balance = (org) => repo.organizationWorkspace(org, owner, now).periods[0];
     expect(() => repo.transitionControl(b, one, 'sent', now)).toThrow('introuvable');
     for (const request of [one, two, one]) repo.transitionControl(a, request, 'sent', now);
     repo.transitionControl(b, other, 'sent', now);
@@ -143,7 +148,7 @@ test('two SQLite connections competing for the last unit produce one reservation
     expect(await Promise.all(results)).toEqual(
       expect.arrayContaining(['invited', 'Capacité de contrôles épuisée.']),
     );
-    expect(repo.organizationWorkspace(org, owner).periods[0]).toMatchObject({
+    expect(repo.organizationWorkspace(org, owner, now).periods[0]).toMatchObject({
       reserved: 1,
       available: 0,
     });

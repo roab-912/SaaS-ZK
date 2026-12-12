@@ -1,4 +1,4 @@
-# Espaces organisation · 1.2.0
+# Espaces organisation · 1.3.0
 
 ## Accès et configuration pilote
 
@@ -10,14 +10,16 @@ Les identifiants d’entreprise partenaire sont des références propres à chaq
 
 ## Données de pilote
 
-Le schéma ajoute les organisations, leurs membres, devis, sources, références partenaires, brouillons de contrôle et événements d’état. Les abonnements et quotas personnels continuent d’utiliser les tables existantes. Un brouillon ne réserve aucune unité. L’envoi et l’activation de la réservation métier arrivent avec l’invitation 1.3. Lors de l’envoi, la réservation pointe vers le devis d’origine. La remise attend la première vérification réussie avant de consommer l’unité. L’import, le calcul local et les vérifications répétées n’affectent jamais les générations personnelles.
+Le schéma ajoute les organisations, leurs membres, devis, sources, références partenaires, brouillons et événements d’état. Les abonnements et quotas personnels continuent d’utiliser les tables existantes. Un brouillon reste modifiable et ne réserve aucune unité. À l’envoi, Clair affiche le financeur, le destinataire, la période, l’échéance et les champs publics du contrôle ; une transaction fige la révision, réserve la capacité du devis et crée le lien d’invitation. Une demande envoyée avant la fin du pilote reste honorée jusqu’à sa propre échéance, même si la période du devis se termine entre-temps. Elle garde sa réservation sur le devis d’origine ; aucun nouvel envoi n’est accepté après la fin des droits. La réponse attend la première vérification réussie avant de consommer l’unité. L’import, le calcul local et les vérifications répétées n’affectent jamais les générations personnelles.
 
-Les événements de membership et d’approbation d’une source sont tracés avec l’acteur, la cible, le rôle autorisé et l’état. Le journal n’enregistre aucune donnée de dossier ni adresse de courriel.
+Le lien contient un identifiant public opaque et un secret aléatoire dans le fragment de l’URL. Le serveur ne stocke que son empreinte. Il expire à la date limite. Le compte authentifié doit correspondre à l’adresse invitée ; lorsqu’un compte existe déjà, il est associé au dossier à l’envoi. Un compte gratuit créé depuis l’invitation est associé au dossier à son acceptation. Si le destinataire représente plusieurs organisations, il choisit celle qui répond. Le gestionnaire peut renouveler manuellement le lien ; l’ancien est alors révoqué. La livraison par courriel automatique est différée : le gestionnaire copie le lien et le transmet à l’adresse indiquée.
+
+Les événements de membership, d’approbation de source et de cycle de vie d’une demande sont tracés avec l’acteur et la cible. Le journal n’enregistre aucun secret d’invitation, paramètre de dossier ni adresse de courriel.
 
 ## Migration et sauvegardes
 
-La migration 4 crée seulement des tables et index supplémentaires après les migrations individuelles 1 à 3. Elle est idempotente et ne modifie pas les lignes des comptes, sessions, circuits, preuves ou réservations personnelles. Les clés étrangères imposent le rattachement des membres et partenaires à leur espace et empêchent la suppression de données encore référencées. Les brouillons et devis pilotes peuvent être supprimés avec l’instance de démonstration. La base réelle exige une sauvegarde cohérente hors dépôt avant chaque migration et une restauration vérifiée.
+Les migrations 4 et 5 sont additives et idempotentes. La migration 5 ajoute le contexte de demande, les révisions figées et les invitations, sans modifier les lignes des comptes, sessions, circuits, preuves ou réservations personnelles. Les clés étrangères imposent le rattachement des membres, partenaires et destinataires aux bons espaces. La base réelle exige une sauvegarde cohérente hors dépôt avant chaque migration et une restauration vérifiée.
 
 ## Validation de la version
 
-Les tests vérifient la reprise des comptes historiques, l’absence d’interférences entre deux organisations, les comptes personnels inchangés, le dernier contrôle concurrent, les limites des rôles, la révocation de clé, l’idempotence, le rollback sur erreur et le parcours de création d’un brouillon. Une URL directe vers une organisation étrangère répond comme un espace introuvable.
+Les tests vérifient la reprise des comptes historiques, l’absence d’interférences entre organisations, les comptes personnels inchangés, le dernier contrôle concurrent, les rôles, la révocation de clé, le rollback, la modification des brouillons, l’envoi simultané, le secret haché, l’adresse invitée, la révocation et l’expiration d’un lien, la reprise après reconnexion et le parcours navigateur pour un compte gratuit. Une URL directe vers un espace étranger ou un lien non valide ne révèle pas de dossier.

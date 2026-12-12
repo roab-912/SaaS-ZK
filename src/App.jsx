@@ -48,11 +48,14 @@ import { VatDemoGuide } from './features/guide/VatDemoGuide.jsx';
 import { Dashboard } from './features/dashboard/Dashboard.jsx';
 import { AdminDashboard } from './features/admin/AdminDashboard.jsx';
 import { Organizations } from './features/account/Organizations.jsx';
+import { InvitationLanding, ReceivedRequests } from './features/account/ControlRequests.jsx';
 import { ProofLibrary } from './features/proofs/ProofLibrary.jsx';
 const pageTitles = {
   home: 'Vue d’ensemble',
   account: 'Mon espace',
   organizations: 'Espaces organisation',
+  received: 'Demandes reçues',
+  invitation: 'Votre demande de contrôle',
   circuits: 'Mes circuits',
   editor: 'Éditeur de circuit',
   generate: 'Générer une preuve',
@@ -79,6 +82,8 @@ function pathForPage(page) {
     account: '/espace-personnel',
     guide: '/comprendre',
     faq: '/faq',
+    received: '/?view=received',
+    invitation: '/invitation',
   }[page];
   // Drafts and private inputs stay in memory; a reload returns to the circuit library.
   return (
@@ -87,6 +92,7 @@ function pathForPage(page) {
   );
 }
 function pageForLocation() {
+  if (location.pathname === '/invitation') return 'invitation';
   if (location.pathname.startsWith('/abonnement/')) return 'payment';
   if (location.pathname === '/faq') return 'faq';
   if (location.pathname === '/comprendre') return 'guide';
@@ -98,6 +104,7 @@ function pageForLocation() {
     'home',
     'account',
     'organizations',
+    'received',
     'billing',
     'circuits',
     'proofs',
@@ -133,6 +140,12 @@ export function App() {
     [mobile, setMobile] = useState(false),
     [startingTemplate, setStartingTemplate] = useState(null),
     [circuitQuery, setCircuitQuery] = useState('');
+  const [invitationCredential] = useState(() => {
+    if (location.pathname !== '/invitation') return '';
+    const credential = location.hash.startsWith('#') ? location.hash.slice(1) : '';
+    history.replaceState({}, '', location.pathname + location.search);
+    return credential;
+  });
   const starting = useRef(false);
   const timer = useRef();
   const notify = (message, error = false) => {
@@ -396,6 +409,16 @@ export function App() {
         <nav>
           {user && (
             <button
+              className={'nav-item ' + (page === 'received' ? 'active' : '')}
+              aria-current={page === 'received' ? 'page' : undefined}
+              onClick={() => nav('received')}
+            >
+              <FileCheck2 size={19} />
+              Demandes reçues
+            </button>
+          )}
+          {user && (
+            <button
               className={'nav-item ' + (page === 'organizations' ? 'active' : '')}
               aria-current={page === 'organizations' ? 'page' : undefined}
               onClick={() => nav('organizations')}
@@ -618,6 +641,15 @@ export function App() {
                 ) : (
                   <Button onClick={() => nav('login')}>Se connecter</Button>
                 ))}
+              {page === 'received' && <ReceivedRequests user={user} onAuthenticate={setAuth} />}
+              {page === 'invitation' && (
+                <InvitationLanding
+                  credential={invitationCredential}
+                  user={user}
+                  onAuthenticate={setAuth}
+                  onAccepted={() => nav('received')}
+                />
+              )}
               {page === 'home' && (
                 <Dashboard
                   {...{ start, nav, circuits, proofs, edit, prove }}
@@ -793,7 +825,7 @@ export function App() {
           onDone={async () => {
             await refresh();
             setAuth(null);
-            nav('billing');
+            nav(invitationCredential ? 'invitation' : 'billing');
           }}
         />
       )}

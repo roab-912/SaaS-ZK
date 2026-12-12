@@ -1,6 +1,6 @@
-# Contrat des demandes de contrôle · 1.1.0
+# Contrat des demandes de contrôle · 1.3.0
 
-Le catalogue de [contrôles](../shared/control-catalog.mjs) identifie chaque règle par le couple identifiant/version. La TVA autonome continue à utiliser son programme Noir existant. Les définitions TVA et Redevances financées décrivent les futures demandes. Leur champ `requestCircuit` reste nul jusqu’à la livraison d’un circuit approuvé capable de contraindre le contexte. Une interface d’envoi devra vérifier cette disponibilité ainsi que l’activation du module pour l’organisation.
+Le catalogue de [contrôles](../shared/control-catalog.mjs) identifie chaque règle par le couple identifiant/version. La TVA autonome continue à utiliser son programme Noir existant. Depuis 1.3, une demande financée fige et empreinte son contexte à l’envoi. Les circuits de demande TVA et Redevances ne contraignent pas encore cet identifiant : `requestCircuit` reste nul. Cette empreinte décrit les attentes du commanditaire ; elle ne certifie pas les données reçues et ne lie pas encore une preuve ZK à cette demande.
 
 ## Contexte partagé
 
@@ -12,31 +12,31 @@ En mode déclaré, le résultat désigne les données comme déclarées par le p
 
 ## Cycle du dossier
 
-| Événement autorisé | Nouvel état | Unité du forfait |
-| --- | --- | --- |
-| Création du brouillon | Brouillon | Disponible |
-| Envoi par le gestionnaire | Invité | Réservée |
-| Acceptation par le destinataire | En cours | Réservée |
-| Remise recevable par l’invité | À vérifier | Réservée |
-| Première vérification réussie à la demande du gestionnaire | Vérifié | Consommée |
-| Déclin de l’invitation, annulation ou expiration avant vérification | Fermé avec motif | Libérée |
+| Événement autorisé                                                  | Nouvel état      | Unité du forfait |
+| ------------------------------------------------------------------- | ---------------- | ---------------- |
+| Création du brouillon                                               | Brouillon        | Disponible       |
+| Envoi par le gestionnaire                                           | Invité           | Réservée         |
+| Acceptation par le destinataire                                     | En cours         | Réservée         |
+| Remise recevable par l’invité                                       | À vérifier       | Réservée         |
+| Première vérification réussie à la demande du gestionnaire          | Vérifié          | Consommée        |
+| Déclin de l’invitation, annulation ou expiration avant vérification | Fermé avec motif | Libérée          |
 
-Le [modèle de transitions](../shared/control-lifecycle.mjs) exprime l’état cible d’une unité. Les futurs services appliqueront les autorisations et écriront la transition, le reçu et la réservation dans une transaction. Une reprise doit retrouver le reçu existant. Une vérification refusée laisse le dossier en attente. L’import, le calcul local, les relectures et la vérification publique restent gratuits. Une demande de clarification ou l’acceptation humaine est une décision historisée distincte.
+Le [modèle de transitions](../shared/control-lifecycle.mjs) exprime l’état cible d’une unité. L’envoi réserve maintenant le devis d’origine et crée l’invitation dans la même transaction que le contexte figé. L’acceptation, le déclin, l’annulation et l’expiration mettent à jour l’unité de manière idempotente. Le destinataire authentifié est rattaché à ce dossier, puis choisit l’entreprise concernée s’il est membre de plusieurs espaces. La remise, les reçus de vérification et la consommation après verdict restent à raccorder aux circuits et services des jalons suivants. L’import, le calcul local, les relectures et la vérification publique restent gratuits.
 
 Le rapport présentera séparément le calcul cryptographique, la provenance (déclarée ou signature et approbation datée), et la concordance avec le contexte attendu (y compris « non évaluée » en vérification libre).
 
-## Données prévues pour les lots suivants
+## Données présentes et prévues pour les lots suivants
 
-| Entité | Identité et liens à préserver |
-| --- | --- |
+| Entité                                              | Identité et liens à préserver                                                                             |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
 | Organisation, appartenance et entreprise partenaire | Organisation propriétaire, utilisateur et permissions, entreprise partenaire indépendante de ses contacts |
-| Demande et révision | Identifiant public opaque, révision, contexte figé, empreinte et état |
-| Invitation | Demande, destinataire, empreinte du secret, échéance et révocation |
-| Réservation | Demande financée, organisation et période d’imputation d’origine, état unique |
-| Remise, vérification et décision | Révision du lot, enveloppe publique, deux reçus distincts, verdicts observés et historique |
+| Demande et révision                                 | Identifiant opaque, révision, contexte figé, empreinte et état                                            |
+| Invitation                                          | Demande, compte destinataire, empreinte du secret, échéance, statut et révocation                         |
+| Réservation                                         | Demande financée, organisation et période d’imputation d’origine, état unique                             |
+| Remise, vérification et décision                    | Révision du lot, enveloppe publique, deux reçus distincts, verdicts observés et historique                |
 
 ## Compatibilité et sauvegarde
 
-Le schéma SQLite et les enveloppes restent ceux du dépôt de départ. Le corpus comprend les formats génériques `clair-proof/1` et `/2` (valeurs publiques), `/3` (attestations publiques), `/4` (attestations privées), ainsi que la famille TVA. Rejouer les tests des enveloppes et attestations sous `tests/shared/` et les vérifications TVA, y compris les exemples générés par `scripts/vat-demo-fixtures.mjs`.
+La migration 5 ajoute le contexte de demande, ses révisions et les invitations sans changer les enveloppes de preuve. Le corpus comprend les formats génériques `clair-proof/1` et `/2` (valeurs publiques), `/3` (attestations publiques), `/4` (attestations privées), ainsi que la famille TVA. Rejouer les tests des enveloppes et attestations sous `tests/shared/` et les vérifications TVA, y compris les exemples générés par `scripts/vat-demo-fixtures.mjs`.
 
 Avant une migration sur une installation, créer une copie cohérente de sa base avec l’API de sauvegarde SQLite, y compris les transactions validées dans le journal WAL. Ouvrir la copie en lecture seule et vérifier que `PRAGMA integrity_check` renvoie `ok`. Conserver cette copie hors Git, avec les protections de la base d’origine. Répéter cette opération sur l’instance concernée avant le futur changement de schéma.

@@ -76,6 +76,42 @@ export function openDatabase(path) {
       );
       PRAGMA user_version=4;
     `);
+    const requestColumns = db.prepare('PRAGMA table_info(control_requests)').all();
+    const addRequestColumn = (name, definition) => {
+      if (!requestColumns.some((column) => column.name === name))
+        db.exec(`ALTER TABLE control_requests ADD COLUMN ${name} ${definition}`);
+    };
+    addRequestColumn('period_start', "TEXT NOT NULL DEFAULT '1970-01-01'");
+    addRequestColumn('period_end', "TEXT NOT NULL DEFAULT '1970-01-01'");
+    addRequestColumn('due_date', "TEXT NOT NULL DEFAULT '1970-01-01'");
+    addRequestColumn('parameters', "TEXT NOT NULL DEFAULT '{}'");
+    addRequestColumn('source_mode', "TEXT NOT NULL DEFAULT 'declared'");
+    addRequestColumn('required_documents', "TEXT NOT NULL DEFAULT '[]'");
+    addRequestColumn('revision', 'INTEGER NOT NULL DEFAULT 1');
+    addRequestColumn('context_hash', 'TEXT');
+    addRequestColumn('recipient_user_id', 'TEXT REFERENCES users(id)');
+    addRequestColumn('recipient_org_id', 'TEXT REFERENCES organizations(id)');
+    addRequestColumn('recipient_company', 'TEXT');
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS control_request_revisions (
+        request_id TEXT NOT NULL REFERENCES control_requests(id), revision INTEGER NOT NULL,
+        snapshot TEXT NOT NULL, context_hash TEXT NOT NULL,
+        created_by TEXT NOT NULL REFERENCES users(id), created_at INTEGER NOT NULL,
+        PRIMARY KEY(request_id,revision)
+      );
+      CREATE TABLE IF NOT EXISTS control_invitations (
+        id TEXT PRIMARY KEY, request_id TEXT NOT NULL REFERENCES control_requests(id),
+        secret_hash TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('active','revoked','accepted','declined','expired')),
+        created_by TEXT NOT NULL REFERENCES users(id), created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL, responded_by TEXT REFERENCES users(id)
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS one_active_invitation_per_request
+        ON control_invitations(request_id) WHERE status='active';
+      CREATE INDEX IF NOT EXISTS invitations_expiry ON control_invitations(status,expires_at);
+      CREATE INDEX IF NOT EXISTS requests_recipient ON control_requests(recipient_user_id,state);
+      CREATE INDEX IF NOT EXISTS request_revisions_hash ON control_request_revisions(context_hash);
+      PRAGMA user_version=5;
+    `);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

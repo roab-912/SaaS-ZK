@@ -14,6 +14,17 @@ const stateNames = {
   expired: 'Expiré',
   cancelled: 'Annulé',
 };
+const publicFieldNames = {
+  period_start: 'début de période',
+  period_end: 'fin de période',
+  invoice_count: 'nombre de factures',
+  sales_vat: 'TVA facturée',
+  credit_vat: 'TVA des avoirs',
+  currency: 'devise',
+  netRoyaltyCents: 'montant net des redevances',
+};
+const describeFields = (fields) =>
+  fields.map((field) => publicFieldNames[field] ?? field).join(', ');
 
 function ActionForm({ title, children, submitLabel, onSave }) {
   const [busy, setBusy] = useState(false),
@@ -43,10 +54,235 @@ function ActionForm({ title, children, submitLabel, onSave }) {
   );
 }
 
+function ControlDraftComposer({ period, issuers, initial, organizationName, onSave, onCancel }) {
+  const [module, setModule] = useState(initial?.module ?? period.modules[0]);
+  const [sourceMode, setSourceMode] = useState(
+    module === 'vat' ? 'signed' : (initial?.source_mode ?? 'declared'),
+  );
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState('');
+  const today = new Date().toISOString().slice(0, 10);
+  const control = getControl(module, initial?.version ?? 1);
+  const defaultStart = initial?.period_start >= today ? initial.period_start : today;
+  const defaultEnd = initial?.period_end >= defaultStart ? initial.period_end : defaultStart;
+  const defaultDue =
+    initial?.due_date >= defaultEnd
+      ? initial.due_date
+      : new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+  const initialParameters = initial?.parameters
+    ? typeof initial.parameters === 'string'
+      ? JSON.parse(initial.parameters)
+      : initial.parameters
+    : { currency: 'EUR', contractId: '', contractVersion: '1', productReference: '', rateBps: 0 };
+  const initialDocuments = initial?.required_documents
+    ? typeof initial.required_documents === 'string'
+      ? JSON.parse(initial.required_documents)
+      : initial.required_documents
+    : [control.importGuide];
+  const [documents, setDocuments] = useState(initialDocuments[0] ?? control.importGuide);
+
+  async function submit(event) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    setSaved('');
+    const form = new FormData(event.currentTarget);
+    try {
+      await onSave({
+        module,
+        partner: form.get('partner'),
+        contact: form.get('contact'),
+        periodStart: form.get('periodStart'),
+        periodEnd: form.get('periodEnd'),
+        dueDate: form.get('dueDate'),
+        sourceMode,
+        ...(sourceMode === 'signed' ? { issuer: form.get('issuer') } : {}),
+        parameters:
+          module === 'vat'
+            ? { currency: 'EUR' }
+            : {
+                currency: 'EUR',
+                contractId: form.get('contractId'),
+                contractVersion: form.get('contractVersion'),
+                productReference: form.get('productReference'),
+                rateBps: Math.round(Number(form.get('rate')) * 100),
+              },
+        requiredDocuments: [documents],
+      });
+      setSaved('Brouillon enregistré. Aucun contrôle n’a été réservé.');
+    } catch (cause) {
+      setError(cause.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form
+      className="panel account-panel"
+      aria-label={initial ? 'Modifier le brouillon' : 'Préparer un contrôle'}
+      onSubmit={submit}
+    >
+      <h3>{initial ? 'Modifier le brouillon' : 'Préparer un contrôle'}</h3>
+      <p>Enregistrer un brouillon ne réserve aucun contrôle et ne consomme aucune capacité.</p>
+      <label>
+        Quel contrôle souhaitez-vous demander ?
+        <select
+          value={module}
+          onChange={(event) => {
+            const next = event.target.value;
+            setModule(next);
+            setSourceMode(next === 'vat' ? 'signed' : 'declared');
+            setDocuments(getControl(next, 1).importGuide);
+          }}
+        >
+          {period.modules.map((id) => (
+            <option key={id} value={id}>
+              {getControl(id, 1).title}
+            </option>
+          ))}
+        </select>
+      </label>
+      <p className="help">
+        {control.question} Exemple du résultat : {describeFields(control.publicFields)}.
+      </p>
+      <label>
+        Entreprise partenaire (nom ou SIREN)
+        <input name="partner" defaultValue={initial?.partner ?? ''} maxLength={128} required />
+      </label>
+      <label>
+        Adresse du contact invité
+        <input name="contact" type="email" defaultValue={initial?.contact ?? ''} required />
+      </label>
+      <div className="form-grid">
+        <label>
+          Début de la période
+          <input
+            type="date"
+            name="periodStart"
+            min={period.starts}
+            max={period.ends}
+            defaultValue={defaultStart}
+            required
+          />
+        </label>
+        <label>
+          Fin de la période
+          <input
+            type="date"
+            name="periodEnd"
+            min={period.starts}
+            max={period.ends}
+            defaultValue={defaultEnd}
+            required
+          />
+        </label>
+        <label>
+          Date limite de réponse
+          <input type="date" name="dueDate" min={defaultEnd} defaultValue={defaultDue} required />
+        </label>
+      </div>
+      {module === 'royalties' && (
+        <fieldset>
+          <legend>Conditions du contrat</legend>
+          <label>
+            Référence du contrat
+            <input
+              name="contractId"
+              maxLength={128}
+              defaultValue={initialParameters.contractId}
+              required
+            />
+          </label>
+          <label>
+            Version du contrat
+            <input
+              name="contractVersion"
+              maxLength={128}
+              defaultValue={initialParameters.contractVersion}
+              required
+            />
+          </label>
+          <label>
+            Référence du produit
+            <input
+              name="productReference"
+              maxLength={128}
+              defaultValue={initialParameters.productReference}
+              required
+            />
+          </label>
+          <label>
+            Taux de redevance (%)
+            <input
+              name="rate"
+              type="number"
+              min="0"
+              max="100"
+              step="0.01"
+              defaultValue={Number(initialParameters.rateBps ?? 0) / 100}
+              required
+            />
+          </label>
+        </fieldset>
+      )}
+      {control.sourceModes.length > 1 && (
+        <label>
+          Niveau d’origine accepté
+          <select value={sourceMode} onChange={(event) => setSourceMode(event.target.value)}>
+            <option value="declared">Déclaration et pièces justificatives</option>
+            <option value="signed">Données signées par une source approuvée</option>
+          </select>
+        </label>
+      )}
+      {sourceMode === 'signed' && (
+        <label>
+          Source attendue
+          <select name="issuer" defaultValue={initial?.issuer_id ?? ''} required>
+            <option value="">Choisir une source approuvée</option>
+            {issuers.map((issuer) => (
+              <option key={issuer.id} value={issuer.id}>
+                {issuer.name}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <label>
+        Pièces à préparer
+        <input
+          name="requiredDocuments"
+          maxLength={300}
+          value={documents}
+          onChange={(event) => setDocuments(event.target.value)}
+          required
+        />
+      </label>
+      <p className="help">
+        Le récapitulatif précisera que {organizationName} finance ce contrôle. La réponse du
+        partenaire est gratuite.
+      </p>
+      {error && <p role="alert">{error}</p>}
+      {saved && <p role="status">{saved}</p>}
+      <Button disabled={busy}>
+        {initial ? 'Enregistrer les modifications' : 'Enregistrer le brouillon'}
+      </Button>
+      {onCancel && (
+        <Button type="button" variant="secondary" onClick={onCancel}>
+          Fermer
+        </Button>
+      )}
+    </form>
+  );
+}
+
 function Workspace({ org, name, issuers }) {
   const base = '/organizations/' + org;
   const [data, setData] = useState(null),
-    [error, setError] = useState('');
+    [error, setError] = useState(''),
+    [invitationLink, setInvitationLink] = useState(''),
+    [message, setMessage] = useState('');
   useEffect(() => {
     const controller = new AbortController();
     api(base, undefined, undefined, { signal: controller.signal })
@@ -56,9 +292,47 @@ function Workspace({ org, name, issuers }) {
       });
     return () => controller.abort();
   }, [base]);
-  async function save(path, body) {
-    await api(base + path, body);
+  async function save(path, body, method) {
+    await api(base + path, body, method);
     setData(await api(base));
+  }
+  async function send(requestId) {
+    setError('');
+    setMessage('');
+    try {
+      const result = await api(base + '/requests/' + requestId + '/send', {});
+      setInvitationLink(result.link);
+      const request = data?.requests.find((item) => item.id === requestId);
+      setMessage(
+        `Demande envoyée. Envoyez le lien à ${request?.contact ?? 'l’adresse invitée'} ; le compte devra utiliser cette adresse.`,
+      );
+      setData(await api(base));
+    } catch (cause) {
+      setError(cause.message);
+    }
+  }
+  async function renew(requestId) {
+    setError('');
+    setMessage('');
+    try {
+      const result = await api(base + '/requests/' + requestId + '/invitations/renew', {});
+      setInvitationLink(result.link);
+      setMessage('Nouveau lien créé. L’ancien lien est maintenant révoqué.');
+    } catch (cause) {
+      setError(cause.message);
+    }
+  }
+  async function copyInvitation() {
+    try {
+      await navigator.clipboard.writeText(invitationLink);
+      setMessage(
+        'Lien copié. Transmettez-le uniquement à l’adresse invitée indiquée dans la demande.',
+      );
+    } catch {
+      setMessage(
+        'Le lien ci-dessous peut être sélectionné et copié manuellement. Transmettez-le uniquement à l’adresse invitée.',
+      );
+    }
   }
   if (error) return <p role="alert">{error}</p>;
   if (!data) return <p role="status">Ouverture de l’espace…</p>;
@@ -104,49 +378,28 @@ function Workspace({ org, name, issuers }) {
         </section>
       ))}
       {period && (
-        <ActionForm
-          title="Préparer un contrôle"
-          submitLabel="Enregistrer le brouillon"
-          onSave={(f) =>
-            save('/drafts', {
-              module: f.get('module'),
-              partner: f.get('partner'),
-              contact: f.get('contact'),
-              ...(f.get('issuer') ? { issuer: f.get('issuer') } : {}),
-            })
-          }
-        >
-          <label>
-            Contrôle
-            <select name="module">
-              {period.modules.map((m) => (
-                <option key={m} value={m}>
-                  {getControl(m, 1).title}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Référence stable de l’entreprise partenaire
-            <input name="partner" maxLength={128} required />
-          </label>
-          <label>
-            Adresse du contact
-            <input name="contact" type="email" required />
-          </label>
-          <label>
-            Source du dossier
-            <select name="issuer">
-              <option value="">À préciser</option>
-              {data.sources.map((s) => (
-                <option value={s.id} key={s.id}>
-                  {s.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        </ActionForm>
+        <ControlDraftComposer
+          period={period}
+          issuers={data.sources}
+          organizationName={name}
+          onSave={(values) => save('/drafts', values)}
+        />
       )}
+      {message && (
+        <section className="panel" role="status">
+          <p>{message}</p>
+        </section>
+      )}
+      {invitationLink && (
+        <section className="panel account-panel">
+          <label>
+            Lien d’invitation (à transmettre manuellement)
+            <input readOnly value={invitationLink} onFocus={(event) => event.target.select()} />
+          </label>
+          <Button onClick={copyInvitation}>Copier le lien</Button>
+        </section>
+      )}
+      {error && <p role="alert">{error}</p>}
       {data.requests.length > 0 && (
         <section className="panel">
           <h3>Demandes de l’organisation</h3>
@@ -155,6 +408,51 @@ function Workspace({ org, name, issuers }) {
               <li key={r.id}>
                 {r.partner} · {r.contact} · {getControl(r.module, r.version).title} ·{' '}
                 {stateNames[r.state]}
+                {r.state === 'draft' && period && (
+                  <>
+                    <details>
+                      <summary>Modifier le brouillon</summary>
+                      <ControlDraftComposer
+                        key={r.id + '-' + r.revision}
+                        period={period}
+                        issuers={data.sources}
+                        initial={r}
+                        organizationName={name}
+                        onSave={(values) => save('/requests/' + r.id + '/draft', values, 'PATCH')}
+                      />
+                    </details>
+                    <details>
+                      <summary>Vérifier les informations avant l’envoi</summary>
+                      <p>
+                        Financeur : {name}. Le contrôle sera réservé sur le devis {period.quote} à
+                        l’envoi. La réponse sera gratuite pour {r.contact}.
+                      </p>
+                      <p>
+                        Période : {r.period_start} au {r.period_end} · Échéance : {r.due_date}.
+                      </p>
+                      <p>
+                        Informations visibles dans le résultat :{' '}
+                        {describeFields(getControl(r.module, r.version).publicFields)}.
+                      </p>
+                      <Button disabled={period.available < 1} onClick={() => send(r.id)}>
+                        Envoyer la demande de contrôle
+                      </Button>
+                    </details>
+                  </>
+                )}
+                {r.state === 'invited' && (
+                  <Button variant="secondary" onClick={() => renew(r.id)}>
+                    Relancer avec un nouveau lien
+                  </Button>
+                )}
+                {['invited', 'inProgress', 'awaitingVerification'].includes(r.state) && (
+                  <Button
+                    variant="secondary"
+                    onClick={() => save('/requests/' + r.id + '/cancel', {})}
+                  >
+                    Annuler le contrôle
+                  </Button>
+                )}
               </li>
             ))}
           </ul>

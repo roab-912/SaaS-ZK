@@ -4,7 +4,7 @@ Le MVP conserve ses écrans, classes CSS, routes HTTP et tables SQLite. Les enve
 
 ## Responsabilités
 
-Le [contrat des demandes de contrôle](CONTROLES.md) définit les modules TVA et Redevances, le contexte versionné des dossiers et les règles de réservation du parcours financé. Depuis la migration 4, les espaces organisation isolent les membres, les devis pilotes et les contrôles financés. Voir [Espaces organisation](ORGANISATIONS.md).
+Le [contrat des demandes de contrôle](CONTROLES.md) définit les modules TVA et Redevances, le contexte versionné des dossiers et les règles de réservation du parcours financé. Les migrations 4 et 5 ajoutent les espaces organisation, les devis pilotes, les révisions figées et les invitations à secret haché. Voir [Espaces organisation](ORGANISATIONS.md).
 
 | Couche              | Emplacement                                | Responsabilité                                                                     |
 | ------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------- |
