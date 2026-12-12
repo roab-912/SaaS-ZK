@@ -4,6 +4,8 @@ Le MVP conserve ses écrans, classes CSS, routes HTTP et tables SQLite. Les enve
 
 ## Responsabilités
 
+Le [contrat des demandes de contrôle](CONTROLES.md) définit les modules TVA et Redevances, le contexte versionné des dossiers et les règles de réservation du parcours financé.
+
 | Couche              | Emplacement                                | Responsabilité                                                                     |
 | ------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------- |
 | Interface           | src/features/                              | Un module par écran ou fonctionnalité ; aucune dépendance aux SDK cryptographiques |
