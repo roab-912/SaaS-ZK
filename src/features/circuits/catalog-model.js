@@ -1,10 +1,10 @@
-import { vatCircuit } from '../../../shared/vat.mjs';
+import { VAT_CONTROL } from '../../../shared/control-catalog.mjs';
 import { template, validateCircuit } from '../../../shared/circuit.mjs';
 import { ENGINE } from '../../../shared/engines.mjs';
 export const CIRCUIT_CATALOG = [
   {
-    id: 'vat',
-    title: 'TVA collectée',
+    id: VAT_CONTROL.id,
+    title: VAT_CONTROL.title,
     description:
       'Additionnez la TVA de 500 factures et avoirs certifiés, sans dévoiler leurs détails.',
     category: 'Finance · Relevé exhaustif · Noir',
@@ -49,7 +49,7 @@ export function readyCircuit(id, engine = ENGINE) {
   if (!CIRCUIT_CATALOG.some((item) => item.id === id)) throw Error('Modèle inconnu.');
   if (id === 'vat') {
     if (engine !== ENGINE) throw Error('Le circuit TVA nécessite Noir / UltraHonk.');
-    return validateCircuit(vatCircuit());
+    return validateCircuit(VAT_CONTROL.standaloneCircuit());
   }
   const circuit = template(id === 'revenue' ? 'income' : id);
   if (id === 'revenue') {
