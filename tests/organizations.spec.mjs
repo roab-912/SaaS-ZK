@@ -305,15 +305,33 @@ test('free supplier delivers 300 EUR and signed VAT, payer verifies once per req
     await expect(payer.getByText('Calcul vérifié sur les données déclarées')).toBeVisible();
     await payer.getByRole('button', { name: 'Accepter le montant' }).click();
     await expect(payer.getByText('Montant accepté')).toBeVisible();
+    await payer.getByRole('button', { name: 'Aperçu avant partage' }).click();
+    await expect(payer.getByLabel('Résultat du contrôle')).toContainText('300');
+    await expect(payer.getByLabel('Résultat du contrôle')).not.toContainText(contact);
+    const refDownload = payer.waitForEvent('download');
+    await payer.getByRole('button', { name: 'Télécharger la référence de la demande' }).click();
+    const reference = await refDownload;
     const download = payer.waitForEvent('download');
     await payer.getByRole('button', { name: 'Télécharger la preuve publique' }).click();
     const proof = await download;
+    await visitor.setViewportSize({ width: 390, height: 844 });
     await visitor.goto('/?view=verify');
     await visitor.getByLabel('Fichier de preuve').setInputFiles(await proof.path());
     await visitor.getByRole('button', { name: 'Vérifier la preuve', exact: true }).click();
     await expect(visitor.getByText('Preuve valide', { exact: true })).toBeVisible({
       timeout: 60000,
     });
+    await expect(visitor.getByLabel('Résultat du contrôle')).toContainText(
+      'Concordance non évaluée',
+    );
+    await expect(visitor.getByLabel('Résultat du contrôle')).toContainText('Données déclarées');
+    await visitor.getByLabel('Référence de la demande').setInputFiles(await reference.path());
+    await expect(visitor.getByText('Preuve valide', { exact: true })).toHaveCount(0);
+    await visitor.getByRole('button', { name: 'Vérifier la preuve', exact: true }).click();
+    await expect(visitor.getByLabel('Résultat du contrôle')).toContainText(
+      'correspond à la demande attendue',
+      { timeout: 60000 },
+    );
     await payer.reload();
     await expect(payer.getByText('3 disponibles · 0 réservé · 1 consommé')).toBeVisible();
     await waitForApiBudget(page.request, 65);
@@ -377,11 +395,28 @@ test('free supplier delivers 300 EUR and signed VAT, payer verifies once per req
     const vatDownload = payer.waitForEvent('download');
     await payer.getByRole('button', { name: 'Télécharger la preuve publique' }).click();
     await visitor.reload();
-    await visitor.getByLabel('Fichier de preuve').setInputFiles(await (await vatDownload).path());
+    const vatPath = await (await vatDownload).path();
+    await visitor.getByLabel('Fichier de preuve').setInputFiles(vatPath);
     await visitor.getByRole('button', { name: 'Vérifier la preuve', exact: true }).click();
     await expect(visitor.getByText('Preuve valide', { exact: true })).toBeVisible({
       timeout: 60000,
     });
+    await expect(visitor.getByLabel('Résultat du contrôle')).toContainText(
+      'Signature valide · clé approuvée',
+    );
+    await expect(visitor.getByLabel('Résultat du contrôle')).toContainText(
+      'Concordance non évaluée',
+    );
+    expect(await visitor.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
+    await visitor.screenshot({ path: 'test-results/public-vat-mobile.png', fullPage: true });
+    await payer.goto('/?view=verify');
+    await payer.getByLabel('Fichier de preuve').setInputFiles(vatPath);
+    await payer.getByRole('button', { name: 'Vérifier la preuve', exact: true }).click();
+    await expect(payer.getByText('Preuve valide', { exact: true })).toBeVisible({ timeout: 60000 });
+    await payer.goto('/?view=organizations');
+    await expect(payer.getByText('2 disponibles · 0 réservé · 2 consommés')).toBeVisible();
   } finally {
     await payer.close();
     await visitor.close();

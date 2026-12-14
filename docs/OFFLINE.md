@@ -1,5 +1,26 @@
 # Vérificateur portable hors ligne
 
+## Partager une preuve de TVA ou de redevances
+
+1. Dans le dossier vérifié, ouvrez **Aperçu avant partage**. Vérifiez le partenaire, la période, le montant et les limites de la source. Une personne qui connaît le taux peut estimer les ventes à partir des redevances. La preuve expose aussi les identifiants de demande et d’organisation, le contrat et le produit pour les redevances et les sous-totaux pour la TVA.
+2. Cliquez sur **Télécharger la preuve publique**. Transmettez ce fichier au destinataire, en gardant les pièces privées, les clés de signature et les lots de travail. Le fichier ne donne aucun accès au dossier.
+3. Pour permettre la comparaison avec la demande d’origine, téléchargez **la référence de la demande** et faites-la parvenir par un canal de confiance distinct. Vous pouvez aussi la conserver dès l’envoi de la demande. Ce petit fichier `clair-expected/1` contient uniquement le format et l’empreinte de la demande figée avec sa révision. Si les deux fichiers viennent d’un même expéditeur inconnu, leur concordance ne suffit pas à identifier le demandeur.
+4. Le destinataire ouvre **Vérifier une preuve** ou le logiciel Windows, sélectionne la preuve puis, s’il l’a reçue, la référence. Chaque vérification de fichier est gratuite, même pour le gestionnaire connecté. Seule la première vérification réussie dans le dossier consomme un contrôle.
+
+### Lire les trois conclusions
+
+- **Calcul** — Le moteur reconstruit la règle de calcul pour le lot lié à la preuve. Une redevance positive est due au donneur de licence. Une valeur négative indique une régularisation en faveur du licencié. La TVA facturée correspond aux ventes diminuées des avoirs.
+- **Provenance** — Deux résultats de 300 € peuvent avoir des garanties différentes. Une déclaration du répondant ne certifie pas l’origine. Une signature lie le lot à la clé approuvée de la source indiquée à la date du registre. Le responsable renseigné dans la demande peut être le partenaire lui-même. Une signature ne garantit ni l’indépendance de cette source ni l’absence d’omissions avant la clôture. Le dossier conserve l’approbation observée à la remise et affiche séparément l’état actuel de la clé. Un fichier public isolé ne permet pas de reconstituer cet historique.
+- **Concordance** — Sans référence indépendante, le rapport indique « Concordance non évaluée ». Une autre demande ou une autre révision donne une discordance, même si le calcul est valide. Une preuve invalide ne permet pas de confirmer une concordance.
+
+Un rapport imprimé sert à lire le résultat. Pour refaire la vérification, conservez la preuve et la référence. En ligne, la compilation utilise le circuit public et les sources sont consultées auprès de l’instance. Les fichiers de référence et les pièces privées restent locaux.
+
+### Renouvellement du registre
+
+La politique de la version 1.9 limite la validité du registre à **sept jours** après son export. Une date d’export de plus de cinq minutes dans le futur bloque également la confiance. Retéléchargez le paquet depuis votre instance avant un contrôle sensible ou si la clé est inconnue. Vérifiez l’horloge du poste. Les révocations postérieures au téléchargement restent invisibles jusqu’au renouvellement. En cas de registre périmé, une signature ne peut plus donner un verdict favorable. Le calcul et les données déclarées restent vérifiables.
+
+Le paquet épingle TVA version 2 (programme 3, `clair-proof/vat-2`) et redevances version 2 (programme 1, `clair-proof/royalty-1`), tous deux sous Noir / UltraHonk. Les enveloppes antérieures conservent leurs moteurs d’origine. Un format inconnu requiert une mise à jour du logiciel.
+
 ## Démontrer le contrôle TVA de janvier sur deux postes
 
 **Pour les participants**, ouvrir **Sources de confiance → Guide et fichiers de la démonstration TVA hors ligne**, ou directement `/?view=demo-tva`. Cette page fournit le lot fictif de janvier, la génération sur le poste de l’entreprise, les deux preuves de référence, les originaux de février et le ZIP Windows associé au registre de la démo. Seul le contrôle sur pièces nécessite la remise des originaux à l’agent.
@@ -40,7 +61,7 @@ L’adresse locale est affichée dans la console. Le logiciel n’écoute que su
 
 ## Confiance et validité
 
-`sources.clair` contient un instantané `clair-trust/1` du registre : origine de l’instance, date d’export, identifiants, noms, clés publiques P-256 et empreintes SHA-256. Les clés ne proviennent jamais librement du fichier de preuve. La distribution doit être obtenue depuis une instance que vous reconnaissez comme autorité pour ce registre ; l’instantané n’est pas signé par une autorité racine indépendante.
+`sources.clair` contient un instantané `clair-trust/2` du registre avec origine de l’instance, date d’export, identifiants, noms, clés publiques P-256 et empreintes SHA-256. Le registre complet comporte les versions des programmes et des empreintes de révocation, sans publier les clés retirées. Un export filtré ne contient que la clé demandée et une source absente est alors inconnue. Les instantanés historiques `clair-trust/1` restent lisibles sans liste de révocations. Les clés d’approbation proviennent du registre choisi par le vérificateur. La distribution doit être obtenue depuis une instance que vous reconnaissez comme autorité pour ce registre ; l’instantané n’est pas signé par une autorité racine indépendante.
 
 Le logiciel vérifie la preuve ZK, reconstruit le circuit et sa clé de vérification avec ses compilateurs, puis contrôle les signatures, les clés approuvées de l’instantané et les dates. Il prend en charge Noir / UltraHonk, Circom / PLONK, Circom / FFLONK et les entrées signées privées Noir. Il n’accepte pas une clé de vérification arbitraire embarquée dans une preuve.
 
@@ -52,7 +73,9 @@ Les fichiers de données conservent l’extension **.clair**. Le logiciel est di
 
 ## Préparer et tester la distribution
 
-Depuis le dépôt sous Windows x64 :
+La recette automatisée utilise Windows 11 Pro x64 (10.0.26300), Node 24.22.2, PowerShell pour l’extraction et Chromium Playwright (révision 1243). Le test télécharge l’archive depuis le serveur de test, la décompresse et lance le vérificateur sur la boucle locale. Il bloque les requêtes externes du navigateur et les téléchargements du moteur. Il couvre les deux origines de redevances, la TVA financée, les formats historiques, les attestations et un lot de 500 pièces. Un essai manuel sur un second poste physiquement déconnecté reste à faire. Les distributions macOS et Linux ne sont pas couvertes.
+
+Depuis le dépôt sous Windows x64
 
 ```powershell
 npm ci
@@ -60,7 +83,7 @@ npm run build:offline
 npm run test:offline
 ```
 
-La construction exige Internet pour obtenir les paramètres publics et la licence Node.js. Elle conserve un cache de paramètres dans `data/offline-cache/`. Les paramètres PSE Circom sont contrôlés avec l’empreinte BLAKE2b-512 épinglée du projet. Le logiciel vérifie au démarrage les tailles et SHA-256 de ses paramètres inclus. Le CRS Noir embarque les points BN254 jusqu’à `2^21 + 1` ; un calcul dépassant les ressources incluses échoue explicitement, sans téléchargement.
+La construction exige Internet pour obtenir les paramètres publics et la licence Node.js. Elle conserve un cache de paramètres dans `data/offline-cache/`. Les paramètres PSE Circom sont contrôlés avec l’empreinte BLAKE2b-512 épinglée du projet. Le serveur contrôle la version, les programmes, la taille et le SHA-256 de l’archive avant distribution. Au démarrage, le logiciel vérifie les tailles et SHA-256 des paramètres, de Node, de la configuration et des fichiers applicatifs. Ces contrôles détectent une altération par rapport au manifeste fourni. Ils ne remplacent pas une distribution depuis une instance authentifiée. Le CRS Noir embarque les points BN254 jusqu’à `2^21 + 1` ; un calcul dépassant les ressources incluses échoue explicitement, sans téléchargement.
 
 Les sorties `data/offline/logiciel.zip` et `release.json` doivent être déployées ensemble sur le serveur. Elles ne contiennent aucun compte, session, fichier utilisateur ni `.env`. Le serveur ajoute uniquement un instantané public courant des sources à chaque téléchargement. La distribution embarque les sources JavaScript et les licences livrées avec ses dépendances, ainsi que la licence de Node.js.
 

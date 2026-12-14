@@ -85,6 +85,24 @@ test('printing renders only the public report during print and then removes it',
 
 test('royalty verifier can require the independent request context hash', async () => {
   vi.clearAllMocks();
+  const { fixture, envelope } = await royaltyEnvelope();
+  const notify = vi.fn();
+  render(<Verify initial={envelope} notify={notify} />);
+  await userEvent.click(screen.getByText('Vérifier une règle précise (avancé)'));
+  const context = screen.getByPlaceholderText('Empreinte communiquée dans la demande de contrôle');
+  await userEvent.type(context, 'b'.repeat(64));
+  await userEvent.click(screen.getByRole('button', { name: 'Vérifier la preuve', exact: true }));
+  expect(await screen.findByText('Preuve invalide', { exact: true })).toBeVisible();
+  expect(compileForEngine).not.toHaveBeenCalled();
+
+  await userEvent.clear(context);
+  await userEvent.type(context, fixture.circuit.royalties.requestContextHash);
+  await userEvent.click(screen.getByRole('button', { name: 'Vérifier la preuve', exact: true }));
+  expect(await screen.findByText('Preuve valide')).toBeVisible();
+  expect(compileForEngine).toHaveBeenCalledWith(envelope.circuit, envelope.engine);
+});
+
+async function royaltyEnvelope() {
   const fixture = await royaltyFixture();
   const commitment = await prepareRoyaltyDraft(royaltyDraftFromLot(fixture.lot));
   const hash = await circuitHash(fixture.circuit);
@@ -102,18 +120,45 @@ test('royalty verifier can require the independent request context hash', async 
       commitment.companyHash,
     ],
   });
-  const notify = vi.fn();
-  render(<Verify initial={envelope} notify={notify} />);
-  await userEvent.click(screen.getByText('Vérifier une règle précise (avancé)'));
-  const context = screen.getByPlaceholderText('Empreinte communiquée dans la demande de contrôle');
-  await userEvent.type(context, 'b'.repeat(64));
-  await userEvent.click(screen.getByRole('button', { name: 'Vérifier la preuve', exact: true }));
-  expect(await screen.findByText('Preuve invalide', { exact: true })).toBeVisible();
-  expect(compileForEngine).not.toHaveBeenCalled();
 
-  await userEvent.clear(context);
-  await userEvent.type(context, fixture.circuit.royalties.requestContextHash);
-  await userEvent.click(screen.getByRole('button', { name: 'Vérifier la preuve', exact: true }));
-  expect(await screen.findByText('Preuve valide')).toBeVisible();
-  expect(compileForEngine).toHaveBeenCalledWith(envelope.circuit, envelope.engine);
+  return { fixture, envelope };
+}
+test('a reference file is independent, an invalid import blocks verification and print keeps the comparison', async () => {
+  const { envelope } = await royaltyEnvelope();
+  render(<Verify initial={envelope} notify={vi.fn()} />);
+  const submit = screen.getByRole('button', { name: 'Vérifier la preuve', exact: true });
+  async function load(value) {
+    const ref = new File([JSON.stringify(value)], 'demande.clair');
+    ref.text = async () => JSON.stringify(value);
+    await userEvent.upload(screen.getByLabelText('Référence de la demande'), ref);
+  }
+  await userEvent.click(submit);
+  expect(await screen.findByText(/Concordance non évaluée/)).toBeVisible();
+  await load({ format: 'clair-expected/1', requestContextHash: 'c'.repeat(64), jwk: {} });
+  expect(await screen.findByRole('alert')).toHaveTextContent('Référence invalide');
+  expect(submit).toBeDisabled();
+  expect(screen.queryByText('Preuve valide')).toBeNull();
+  await userEvent.click(screen.getByText('Retirer la référence'));
+  await load({ format: 'clair-expected/1', requestContextHash: 'c'.repeat(64) });
+  await userEvent.click(submit);
+  expect(await screen.findByText('Résultat non validé pour ce contrôle')).toBeVisible();
+  expect(screen.getByText('Calcul vérifié')).toBeVisible();
+  const print = vi.spyOn(window, 'print').mockImplementation(() => {
+    const report = screen.getByRole('article');
+    expect(report).toHaveTextContent('300');
+    expect(report).toHaveTextContent('ne correspond pas à la demande attendue');
+    expect(report).not.toHaveTextContent('inv-1');
+    expect(report).not.toHaveTextContent('AAAA');
+  });
+  await userEvent.click(screen.getByRole('button', { name: 'Imprimer le rapport public' }));
+  expect(print).toHaveBeenCalledOnce();
+});
+test('newer rule versions are distinguished from malformed proof files', async () => {
+  const notify = vi.fn();
+  render(<Verify notify={notify} />);
+  const f = new File(['{}'], 'next.clair');
+  f.text = async () => JSON.stringify({ format: 'clair-proof/200', circuit: {} });
+  fireEvent.change(screen.getByLabelText('Fichier de preuve'), { target: { files: [f] } });
+  expect(await screen.findByText(/Version de preuve/)).toBeVisible();
+  expect(notify).toHaveBeenCalledWith(expect.stringMatching(/Actualisez/), true);
 });

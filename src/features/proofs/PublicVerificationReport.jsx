@@ -2,14 +2,73 @@ import React from 'react';
 import { circuitName, date, displayDate } from '../../lib/format.js';
 import { describe, publicValues, proofResult } from '../../../shared/circuit.mjs';
 import { vatMoney } from '../../../shared/vat.mjs';
+export function ControlSummary({ summary, verdict }) {
+  return (
+    <section className="control-summary" aria-label="Résultat du contrôle">
+      <h3>{summary.question}</h3>
+      <p className="control-amount">
+        <strong>{summary.amount}</strong>
+        {summary.direction}
+      </p>
+      <p>
+        {summary.period} · {summary.partner}
+      </p>
+      <p className="help">{summary.limit}</p>
+      {verdict ? (
+        <div className="control-verdict">
+          <p>
+            <strong>{verdict.calculation}</strong>
+          </p>
+          <p>{verdict.provenance}</p>
+          {verdict.observation && <p>{verdict.observation}</p>}
+          <p>{verdict.comparison}</p>
+        </div>
+      ) : (
+        <p>
+          {summary.sourceMode === 'declared'
+            ? 'Données déclarées'
+            : 'Source indiquée · ' +
+              summary.issuer +
+              ' · Responsable · ' +
+              summary.owner +
+              ' · Entreprise · ' +
+              summary.company}
+          . Vérifiez le fichier pour confirmer le résultat.
+        </p>
+      )}
+      <p>{summary.description}</p>
+      <p className="help">
+        {summary.rule} · {summary.version}
+      </p>
+    </section>
+  );
+}
 export function PublicVerificationReport({
   envelope,
   status,
   checkedAt,
+  verdict,
   sources = [],
   error = '',
 }) {
   if (!envelope || !status || !checkedAt) return null;
+  if (verdict)
+    return (
+      <article className="verification-report" aria-label="Rapport public de vérification">
+        <h1>Clair — Rapport de vérification</h1>
+        <p>
+          {verdict.valid ? 'Preuve valide' : 'Résultat non validé pour ce contrôle'} ·{' '}
+          {new Date(checkedAt).toLocaleString('fr-FR')}
+        </p>
+        <ControlSummary summary={verdict} verdict={verdict} />
+        <h2>Empreinte du circuit</h2>
+        <p className="hash">{envelope.circuitHash}</p>
+        <p>
+          Pour une vérification indépendante, utilisez le fichier de preuve et la référence reçue
+          séparément. La confiance dépend du registre et de l’horloge consultés.
+        </p>
+      </article>
+    );
   const fields = publicValues(envelope),
     outcome = proofResult(envelope),
     valid = status === 'valid',

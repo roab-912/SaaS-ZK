@@ -4,6 +4,11 @@ import { Button, PageHeading } from '../../components/ui.jsx';
 import { getControl, currentControl } from '../../../shared/control-catalog.mjs';
 import { CopyButton } from '../../components/CopyButton.jsx';
 import { vatMoney } from '../../../shared/vat.mjs';
+import {
+  expectedContextFile,
+  summarizePublicControl,
+} from '../../../shared/verification-report.mjs';
+import { ControlSummary } from '../proofs/PublicVerificationReport.jsx';
 import { download } from '../../lib/files.js';
 import { ReceiptHistory } from './ControlRequests.jsx';
 import { OrganizationBilling } from '../billing/OrganizationBilling.jsx';
@@ -308,7 +313,24 @@ function ControlDraftComposer({
   );
 }
 
+function RequestReference({ request }) {
+  return (
+    <Button
+      variant="secondary"
+      onClick={() =>
+        download(
+          expectedContextFile(request.context_hash),
+          'demande-' + request.id.slice(0, 8) + '.clair',
+        )
+      }
+    >
+      Télécharger la référence de la demande
+    </Button>
+  );
+}
+
 function ManagerReview({ request, base, save }) {
+  const [preview, setPreview] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const { report, revision, id } = request;
@@ -317,9 +339,10 @@ function ManagerReview({ request, base, save }) {
     setBusy(true);
     setError('');
     try {
-      if (action === 'proof') {
+      if (action === 'proof' || action === 'preview') {
         const proof = await api(base + path + '/proof', { revision });
-        download(proof, 'preuve-' + id.slice(0, 8) + '.clair', { compact: true });
+        if (action === 'preview') setPreview(summarizePublicControl(proof));
+        else download(proof, 'preuve-' + id.slice(0, 8) + '.clair', { compact: true });
       } else if (action === 'verify') {
         await save(path + '/verify', { revision, confirmUnits: 1 });
       } else await save(path + '/review', { revision, action, message });
@@ -368,6 +391,29 @@ function ManagerReview({ request, base, save }) {
             </p>
           )}
           <p>Relecture gratuite. Le fichier public peut être vérifié sans compte.</p>
+          <Button
+            variant="secondary"
+            disabled={busy}
+            onClick={() => (preview ? setPreview(null) : act('preview'))}
+          >
+            {preview ? 'Fermer l’aperçu' : 'Aperçu avant partage'}
+          </Button>
+          {preview && (
+            <div className="notice control-preview">
+              <ControlSummary summary={preview} />
+              <p>
+                Le fichier révèle aussi les identifiants de demande et d’organisation. Les pièces et
+                les autres dossiers restent privés.{' '}
+                {request.module === 'royalties' &&
+                  'Le montant et le taux peuvent permettre d’estimer les ventes.'}
+              </p>
+              <p>
+                Envoyez la référence par un canal de confiance distinct pour que le destinataire
+                compare la preuve à votre demande.
+              </p>
+              {request.context_hash && <RequestReference request={request} />}
+            </div>
+          )}
           <Button variant="secondary" disabled={busy} onClick={() => act('proof')}>
             Télécharger la preuve publique
           </Button>
@@ -740,6 +786,7 @@ function Workspace({ org, name, issuers, requestedModule }) {
                       Si le répondant vous transmet une preuve, comparez-la à cette empreinte dans
                       la vérification avancée. Cela confirme que la preuve vise bien cette demande.
                     </p>
+                    {!r.report && <RequestReference request={r} />}
                     <span className="hash-with-copy">
                       <code className="hash">{r.context_hash}</code>
                       <CopyButton

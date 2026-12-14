@@ -19,11 +19,12 @@
       <section>
         <h2>Sources de confiance incluses</h2>
         <p id="snapshot">Chargement du registre local…</p>
+        <p id="freshness"></p>
         <p>
           Les révocations et changements de clés survenus après cet export ne sont pas connus hors
           ligne. Retéléchargez le logiciel pour actualiser les sources.
         </p>
-        <div id="issuers"></div>
+        <details><summary>Règles et clés publiques incluses</summary><div id="issuers"></div></details>
       </section>
       <section>
         <label for="mode">Contrôle à effectuer</label>
@@ -43,7 +44,12 @@
           </select>
         </div>
         <label for="proof">Fichier de preuve .clair</label
-        ><input id="proof" type="file" accept=".clair" /><label for="expected"
+        ><input id="proof" type="file" accept=".clair" />
+        <label for="context-file">Demande attendue (facultatif)</label>
+        <p>Choisissez le fichier de référence reçu séparément du demandeur. Sans ce fichier, la concordance reste non évaluée.</p>
+        <input id="context-file" type="file" accept=".clair"/>
+        <button id="clear-context" type="button" hidden>Retirer la référence</button>
+        <label for="expected"
           >Empreinte du circuit attendu (facultatif)</label
         ><input id="expected" maxlength="64" placeholder="SHA-256 fourni par le demandeur" /><button
           id="verify"
@@ -55,6 +61,7 @@
       </section>
       <section id="result" hidden>
         <h2 id="validity"></h2>
+        <div id="control-report"></div>
         <p id="condition"></p>
         <p id="name"></p>
         <p id="statement"></p>

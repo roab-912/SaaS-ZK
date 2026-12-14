@@ -291,14 +291,30 @@ export function createRepository(db) {
       expiresAt: invitation.expires_at,
     };
   };
-  const history = (request, manager) => {
+  const currentSource = (record, now) => {
+    const { org_id: org, issuer_id: issuer, expected_key: hash, issuer_key: key } = record;
+    if (!key) return 'unknown';
+    if (!record.approved) return 'revoked';
+    if (!hash || digest(canonical(JSON.parse(key))) !== hash) return 'rotated';
+    if (!sourceApproved(org, issuer)) return 'withdrawn';
+    if (!(Date.parse(record.expires) > now)) return 'expired';
+    return 'approved';
+  };
+  const history = (request, manager, now) => {
     const record = get(
-      'SELECT delivery,report FROM control_deliveries WHERE request_id=?',
+      `SELECT d.delivery,d.report,r.org_id,r.issuer_id,i.approved,i.jwk AS issuer_key,
+        json_extract(s.snapshot,'$.context.source.keyHash') AS expected_key,
+        coalesce(json_extract(d.envelope,'$.vatManifest.expiresAt'),
+          json_extract(d.envelope,'$.royaltyManifest.expiresAt')) AS expires
+       FROM control_deliveries d JOIN control_requests r ON d.request_id=r.id
+       JOIN control_request_revisions s ON s.request_id=r.id AND s.revision=r.revision
+       LEFT JOIN issuers i ON i.id=r.issuer_id WHERE d.request_id=?`,
       request,
     );
     if (!record) return {};
     return {
       delivery: JSON.parse(record.delivery),
+      ...(record.issuer_id ? { currentSource: currentSource(record, now) } : {}),
       ...(manager && record.report ? { report: JSON.parse(record.report) } : {}),
       reviews: all(
         'SELECT action,message,at FROM control_reviews WHERE request_id=? ORDER BY rowid',
@@ -733,7 +749,7 @@ export function createRepository(db) {
           org,
         ).map((request) => ({
           ...request,
-          ...history(request.id, true),
+          ...history(request.id, true, now),
           parameters: JSON.parse(request.parameters),
           required_documents: JSON.parse(request.required_documents),
         })),
@@ -1069,7 +1085,7 @@ export function createRepository(db) {
         user,
       ).map((row) => ({
         ...row,
-        ...history(row.id, false),
+        ...history(row.id, false, now),
         request_context: JSON.parse(row.request_context),
         required_documents: JSON.parse(row.required_documents),
         parameters: JSON.parse(row.parameters),

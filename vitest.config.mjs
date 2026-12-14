@@ -7,7 +7,8 @@ export default defineConfig({
     exclude: ['tests/offline-distribution.test.mjs'],
     environment: 'node',
     setupFiles: ['./tests/setup.mjs'],
-    maxWorkers: 2,
+    // bb.js writes shared CRS files in place. Avoid concurrent downloads on cold CI hosts.
+    maxWorkers: process.env.CI ? 1 : 2,
     pool: 'forks',
     testTimeout: 15000,
     hookTimeout: 15000,

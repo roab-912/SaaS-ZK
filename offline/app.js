@@ -22,6 +22,27 @@ fetch('/snapshot')
     snapshot = s;
     element('snapshot').textContent =
       'Registre de ' + s.origin + ' exporté le ' + new Date(s.exportedAt).toLocaleString('fr-FR');
+    const age = Date.now() - Date.parse(s.exportedAt);
+    element('freshness').textContent =
+      age > 7 * 86400000
+        ? 'Registre périmé. Retéléchargez le logiciel avant de valider une signature.'
+        : age < -300000
+          ? 'Registre daté dans le futur. Vérifiez votre horloge.'
+          : 'Une signature nécessite un registre de sept jours au maximum.';
+    for (const [module, version, format, program, engine] of s.programs ?? [])
+      text(
+        element('issuers'),
+        'p',
+        (module === 'vat' ? 'TVA facturée' : 'Redevances sur ventes') +
+          ' · version ' +
+          version +
+          ' · programme ' +
+          program +
+          ' · ' +
+          format +
+          ' · ' +
+          engine,
+      );
     for (const i of s.issuers) {
       const option = document.createElement('option');
       option.value = i.id;
@@ -51,6 +72,15 @@ function clearResult() {
   element('status').textContent = '';
 }
 file.onchange = clearResult;
+const reference = element('context-file');
+reference.onchange = () => {
+  clearResult();
+  element('clear-context').hidden = !reference.files[0];
+};
+element('clear-context').onclick = () => {
+  reference.value = '';
+  reference.onchange();
+};
 for (const id of ['company', 'month', 'issuer', 'expected']) element(id).oninput = clearResult;
 element('mode').onchange = () => {
   clearResult();
@@ -78,18 +108,34 @@ button.onclick = async () => {
       throw Error('Vous avez choisi un lot privé. Ouvrez le fichier de preuve pour ce contrôle.');
     if (expected && (!/^[a-f0-9]{64}$/.test(expected) || expected !== proof.circuitHash))
       throw Error('L’empreinte du circuit ne correspond pas à celle attendue.');
-    const response = await fetch('/verify', {
+    const contextFile = reference.files[0];
+    if (contextFile?.size > 1024)
+      throw Error('Utilisez la référence de demande, sans pièces ni preuve.');
+    let payload = proof;
+    if (contextFile) {
+      let context;
+      try {
+        context = JSON.parse(await contextFile.text());
+      } catch {
+        throw Error('Référence de demande illisible.');
+      }
+      payload = { format: 'clair-check/1', proof, expected: context };
+    }
+    if (run !== revision) return;
+    const response = await fetch(contextFile ? '/verify-with-context' : '/verify', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'X-Clair-Local-Token': document.querySelector('meta[name="clair-token"]').content,
       },
-      body: JSON.stringify(proof),
+      body: JSON.stringify(payload),
     });
     const r = await response.json();
     if (run !== revision) return;
     if (!response.ok) throw Error(r.error);
     if (isVatRequest) {
+      if (r.report && !r.valid)
+        throw Error([r.report.calculation, r.report.provenance, r.report.comparison].join(' · '));
       if (!r.valid || !r.result)
         throw Error('Demande refusée. Preuve invalide ou source non approuvée.');
       const manifest = r.vatManifest;
@@ -116,6 +162,30 @@ button.onclick = async () => {
         (r.result ? 'Vrai' : 'Faux') +
         ' — une preuve valide ne signifie pas nécessairement que la condition est satisfaite.'
       : 'Le résultat annoncé ne doit pas être considéré comme vérifié.';
+    const control = element('control-report');
+    control.replaceChildren();
+    if (r.report) {
+      const business = r.report;
+      element('validity').textContent = business.question;
+      text(control, 'h3', business.amount + ' ' + business.currency + ' · ' + business.direction);
+      text(control, 'p', business.period + ' · ' + business.partner);
+      text(control, 'p', business.limit);
+      for (const line of [
+        business.calculation,
+        business.provenance,
+        business.observation,
+        business.comparison,
+        business.description,
+        business.rule + ' · ' + business.version,
+      ])
+        if (line) text(control, 'p', line);
+      element('condition').textContent = business.valid
+        ? 'Preuve valide selon le registre téléchargé'
+        : 'Résultat non validé pour ce contrôle.';
+    } else if (r.snapshot?.freshness !== 'current' && r.sources?.length && r.snapshot?.freshness) {
+      element('condition').textContent =
+        'Registre périmé ou horloge incorrecte. Actualisez le registre.';
+    }
     element('name').textContent = r.circuitName;
     element('statement').textContent = r.statement;
     element('hash').textContent = r.circuitHash;
@@ -127,7 +197,7 @@ button.onclick = async () => {
           : String(i.value);
       text(element('values'), 'p', i.label + ' : ' + value);
     }
-    if (r.vatManifest) {
+    if (r.vatManifest && !r.report) {
       text(element('values'), 'p', 'Entreprise : ' + r.vatManifest.companyId);
       const values = Object.fromEntries(r.publicData.map((i) => [i.id, i.value]));
       text(
@@ -152,9 +222,11 @@ button.onclick = async () => {
       text(
         element('sources'),
         'p',
-        source.valid
+        source.valid && (!r.snapshot?.freshness || r.snapshot.freshness === 'current')
           ? 'Signature vérifiée · Clé présente dans le registre téléchargé'
-          : source.reason,
+          : source.valid
+            ? 'Registre à actualiser.'
+            : source.reason,
       );
       text(element('sources'), 'code', source.keyHash);
     }

@@ -1153,6 +1153,37 @@ summary:focus-visible,
   justify-content: space-between;
   align-items: center;
 }
+.verify-layout .validation {
+  scroll-margin-top: 84px;
+}
+.control-summary,
+.control-preview {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.control-preview .button {
+  margin-top: 12px;
+  max-width: 100%;
+}
+.control-summary p {
+  margin: 8px 0;
+  line-height: 1.55;
+}
+.control-summary .control-amount strong {
+  display: block;
+  font-size: 24px;
+  font-variant-numeric: tabular-nums;
+  color: var(--green);
+}
+.control-summary .control-verdict {
+  margin: 18px 0;
+  padding: 8px 0;
+  border-block: 1px solid var(--line);
+}
+.control-summary .control-verdict p {
+  color: inherit;
+  font-size: 14px;
+}
 .explanation h3 {
   margin: 20px 0 12px;
 }
@@ -2451,6 +2482,9 @@ pre {
   color: #fff;
   border-radius: 8px;
   transform: translateY(-180%);
+}
+.skip-link:not(:focus) {
+  clip-path: inset(50%);
 }
 .skip-link:focus {
   transform: translateY(0);

@@ -1,3 +1,7 @@
+import { royaltyFixture } from './helpers/royalties.mjs';
+import { getControl, controlContextHash } from '../shared/control-catalog.mjs';
+import { controlVerdict, expectedContextFile } from '../shared/verification-report.mjs';
+import { validateTrustSnapshot } from '../shared/trust-snapshot.mjs';
 import { test, expect } from 'vitest';
 import { chromium } from '@playwright/test';
 import { Noir } from '@noir-lang/noir_js';
@@ -28,12 +32,19 @@ test('downloaded Windows application verifies all engines, private signatures an
     const f = await privateFixture();
     const { ublFixture } = await import('./helpers/ubl.mjs');
     const v = await ublFixture(500, true);
+    const small = await ublFixture(2, true, 'vat-small');
+    const declared = await royaltyFixture(),
+      signed = await royaltyFixture({ mode: 'signed' });
+    for (const issuer of [signed.issuer, small.issuers[0]])
+      online.db
+        .prepare('INSERT INTO issuers(id,name,jwk,approved) VALUES(?,?,?,1)')
+        .run(issuer.id, issuer.name, JSON.stringify(issuer.jwk));
     online.db
       .prepare('INSERT INTO issuers(id,name,jwk,approved) VALUES(?,?,?,1)')
       .run('source-1', 'Source de test', JSON.stringify(f.keys.publicKey));
     online.db
       .prepare('INSERT INTO issuers(id,name,jwk,approved) VALUES(?,?,?,1)')
-      .run('vat-demo', 'Autorit? TVA test', JSON.stringify(v.pub));
+      .run('vat-demo', 'Autorité TVA test', JSON.stringify(v.pub));
     const response = await online.request('/offline-verifier');
     expect(response.status).toBe(200);
     const download = join(temp.dir, 'download.zip');
@@ -61,7 +72,10 @@ test('downloaded Windows application verifies all engines, private signatures an
       { windowsHide: true, timeout: 120000 },
     );
     expect(JSON.parse(await readFile(join(outer, 'sources.clair'), 'utf8')).issuers).toHaveLength(
-      2,
+      4,
+    );
+    const trusted = await validateTrustSnapshot(
+      await (await online.request('/verification-registry')).json(),
     );
     child = spawn(
       join(app, 'node.exe'),
@@ -114,6 +128,87 @@ test('downloaded Windows application verifies all engines, private signatures an
       decode: (s) => new Uint8Array(Buffer.from(s, 'base64')),
     });
     const registry = createEngineRegistry([noir, ...circomBrowsers], ['prove', 'verify']);
+    const local = async (proof, expected) => {
+      const r = await fetch(address + (expected ? '/verify-with-context' : '/verify'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Clair-Local-Token': token },
+        body: JSON.stringify(expected ? { format: 'clair-check/1', proof, expected } : proof),
+      });
+      const result = await r.json();
+      expect(r.ok, JSON.stringify(result.error)).toBe(true);
+      return result;
+    };
+    const { manifest } = small;
+    const context = {
+      moduleId: 'vat',
+      moduleVersion: 2,
+      requestId: 'request-1',
+      revision: 1,
+      organizationId: 'buyer',
+      partnerId: 'seller',
+      periodStart: manifest.periodStart,
+      periodEnd: manifest.periodEnd,
+      dueDate: '2026-10-10',
+      parameters: { currency: 'EUR' },
+      source: {
+        mode: 'signed',
+        issuerId: manifest.issuerId,
+        keyHash: manifest.keyHash,
+        ownerId: 'seller',
+        independentRequired: false,
+      },
+    };
+    const funded = await getControl('vat', 2).requestCircuit({
+      capacity: 10,
+      requestContext: context,
+      requestContextHash: await controlContextHash(context),
+    });
+    let signedProof, reference;
+    for (const [fixture, circuit, trust] of [
+      [declared, declared.circuit, 'declared'],
+      [signed, signed.circuit, 'approved'],
+      [small, funded, 'approved'],
+    ]) {
+      const compiled = await compileCircuit(circuit);
+      const envelope = await executeZkOperation(
+        {
+          mode: 'prove',
+          circuit,
+          compiled,
+          values: fixture.values,
+          issuers: fixture.issuers,
+          ...(fixture === small ? { vatBatch: fixture.batch } : { royaltyBatch: fixture.lot }),
+        },
+        registry,
+      );
+      const direct = await executeZkOperation(
+        { mode: 'verify', compiled, envelope, issuers: trusted.issuers },
+        registry,
+      );
+      const report = await controlVerdict(envelope, direct, trusted);
+      expect(report).toMatchObject({
+        valid: true,
+        trust,
+        context: 'unchecked',
+        cents: fixture === small ? fixture.values.sales_vat - fixture.values.credit_vat : 30000,
+      });
+      const result = await local(envelope);
+      expect(result.valid).toBe(true);
+      // The registry export times can differ. The other fields must be identical.
+      const { observation, ...fields } = report;
+      expect(result.report).toMatchObject(fields);
+      if (fixture === signed) {
+        expect(observation).toContain(fixture.issuer.name);
+        signedProof = envelope;
+        reference = expectedContextFile(circuit.royalties.requestContextHash);
+        expect(
+          await local(envelope, expectedContextFile(declared.circuit.royalties.requestContextHash)),
+        ).toMatchObject({
+          valid: false,
+          report: { proofValid: true, trust, context: 'different' },
+        });
+      }
+    }
     const { publicKey, signature: _signature, ...payload } = f.attestation;
     const publicAttestation = await signAttestation(
       { ...payload, format: 'clair-attestation/1' },
@@ -194,6 +289,22 @@ test('downloaded Windows application verifies all engines, private signatures an
           path: resolve('test-results/offline-private-verified.png'),
           fullPage: true,
         });
+        for (const [selector, name, value] of [
+          ['#proof', 'preuve.clair', signedProof],
+          ['#context-file', 'demande.clair', reference],
+        ]) {
+          await page.locator(selector).setInputFiles({
+            name,
+            mimeType: 'application/json',
+            buffer: Buffer.from(JSON.stringify(value)),
+          });
+        }
+        await page.locator('#verify').click();
+        await expect
+          .poll(() => page.locator('#control-report').textContent(), { timeout: 60000 })
+          .toContain('correspond à la demande attendue');
+        expect(await page.locator('#control-report').textContent()).toContain('Signature valide');
+        expect(remote).toEqual([]);
         const bad = structuredClone(envelope);
         bad.privateAttestations[0].expiresAt = new Date(
           Date.parse(bad.privateAttestations[0].expiresAt) + 1000,
@@ -250,4 +361,4 @@ test('downloaded Windows application verifies all engines, private signatures an
     await online.close();
     await temp.close();
   }
-}, 300000);
+}, 540000);

@@ -17,6 +17,10 @@ test('anonymous offline download contains only the selected approved source and 
         .prepare('INSERT INTO issuers(id,name,jwk,approved) VALUES(?,?,?,?)')
         .run(id, 'Source ' + id, JSON.stringify(signed.keys.publicKey), approved);
     expect((await (await f.request('/offline-verifier/status')).json()).available).toBe(true);
+    const registry = await (await f.request('/verification-registry')).json();
+    expect(registry.issuers.map((i) => i.id).sort()).toEqual(['other', 'source-1']);
+    expect(registry.revoked).toHaveLength(1);
+    expect(registry.programs.map((p) => p[0])).toEqual(['vat', 'royalties']);
     const response = await f.request('/offline-verifier?issuer=source-1');
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toContain('application/zip');
