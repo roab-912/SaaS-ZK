@@ -1,6 +1,10 @@
 # Preuve de TVA collectée — prototype
 
-## Utilisation
+## TVA financée depuis la version 1.7
+
+L’organisation choisit **TVA facturée** et une source approuvée. Le partenaire accepte l’invitation puis importe la clôture UBL signée ou la prépare avec la source autorisée. Les détails du [parcours et des contrôles de concordance](PARCOURS-1.7.md) précisent les informations partagées.
+
+## Utilisation personnelle
 
 Relancer le serveur avec demarrer.cmd après installation de cette version, puis recharger le navigateur. Le module ajoute un programme Noir dédié ; les anciens circuits et formats de preuve restent compatibles.
 

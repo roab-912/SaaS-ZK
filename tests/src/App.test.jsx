@@ -57,7 +57,8 @@ test('anonymous app opens public verification and gates editor through signup', 
   expect(
     await screen.findByRole('heading', { name: 'Prouvez l’essentiel. Gardez le reste privé.' }),
   ).toBeVisible();
-  await userEvent.click(screen.getByRole('button', { name: 'Créer un circuit', exact: true }));
+  await userEvent.click(screen.getByRole('button', { name: 'Tous les circuits', exact: true }));
+  await userEvent.click(screen.getByRole('button', { name: 'Circuit personnalisé', exact: true }));
   expect(screen.getByRole('dialog')).toBeVisible();
   await userEvent.click(screen.getByRole('button', { name: 'Fermer', exact: true }));
   await userEvent.click(screen.getByRole('button', { name: 'Vérifier une preuve', exact: true }));
@@ -75,7 +76,8 @@ test('inactive subscribers keep archives but are sent to billing before creation
   );
   render(<App />);
   await screen.findByRole('heading', { name: 'Prouvez l’essentiel. Gardez le reste privé.' });
-  await userEvent.click(screen.getByRole('button', { name: 'Créer un circuit', exact: true }));
+  await userEvent.click(screen.getByRole('button', { name: 'Tous les circuits', exact: true }));
+  await userEvent.click(screen.getByRole('button', { name: 'Circuit personnalisé', exact: true }));
   expect(screen.getByRole('heading', { name: 'Votre abonnement' })).toBeVisible();
   await userEvent.click(screen.getByRole('button', { name: 'Mes preuves', exact: true }));
   expect(screen.getByText('Vos preuves vous attendront ici.')).toBeVisible();
@@ -126,7 +128,7 @@ test('browsing ready models opens data entry without saving and custom creation 
   });
   render(<App />);
   await screen.findByRole('heading', { name: 'Prouvez l’essentiel. Gardez le reste privé.' });
-  await userEvent.click(screen.getByRole('button', { name: 'Créer un circuit', exact: true }));
+  await userEvent.click(screen.getByRole('button', { name: 'Tous les circuits', exact: true }));
   expect(screen.getByRole('heading', { name: 'Que souhaitez-vous prouver ?' })).toBeVisible();
   expect(screen.queryByLabelText('Nom du circuit')).toBeNull();
   await userEvent.click(
@@ -169,7 +171,8 @@ test('personalizing a majority template with a signed input saves only the modif
     });
     render(<App />);
     await screen.findByRole('heading', { name: 'Prouvez l’essentiel. Gardez le reste privé.' });
-    await userEvent.click(screen.getByRole('button', { name: /Condition de majorité/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Tous les circuits', exact: true }));
+    await userEvent.click(screen.getByRole('button', { name: 'Utiliser Condition de majorité' }));
     await screen.findByRole('heading', { name: 'Générer une preuve' });
     expect(api.mock.calls.filter(([p, b]) => p === '/circuits' && b)).toHaveLength(0);
     await userEvent.click(screen.getByRole('button', { name: 'Personnaliser ce circuit' }));

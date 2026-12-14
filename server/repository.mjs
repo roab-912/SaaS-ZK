@@ -2,7 +2,7 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { fail } from './errors.mjs';
 import { nextControlState } from '../shared/control-lifecycle.mjs';
 import { canonical } from '../shared/circuit-model.mjs';
-import { getControl } from '../shared/control-catalog.mjs';
+import { currentControl, getControl } from '../shared/control-catalog.mjs';
 const id = () => randomBytes(16).toString('hex');
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 const secretMatches = (secret, expected) => {
@@ -74,7 +74,7 @@ export function createRepository(db) {
     return source ? digest(canonical(JSON.parse(source.jwk))) : null;
   };
   const normalizeDraft = (org, data, now) => {
-    const version = data.version ?? (data.module === 'royalties' ? 2 : 1);
+    const version = data.version ?? currentControl(data.module).version;
     const definition = getControl(data.module, version);
     const today = new Date(now).toISOString().slice(0, 10);
     const periodStart = data.periodStart ?? today;
@@ -241,6 +241,7 @@ export function createRepository(db) {
     const definition = getControl(row.module, row.version);
     return {
       id: invitation.id,
+      requestId: row.id,
       state: row.state,
       organization: row.organization_name,
       question: definition.question,
@@ -296,7 +297,7 @@ export function createRepository(db) {
     );
     if (!row || (org ? row.org_id !== org || !member(org, user) : row.recipient_user_id !== user))
       throw fail(404, 'Dossier introuvable.');
-    if (row.revision !== revision || row.module !== 'royalties' || row.version !== 2)
+    if (row.revision !== revision || !getControl(row.module, row.version).requestCircuit)
       throw fail(409, 'La demande ou sa révision ne correspond pas à ce contrôle.');
     const snapshot = JSON.parse(row.snapshot);
     if (
@@ -333,14 +334,15 @@ export function createRepository(db) {
       );
     const proof = manager ? JSON.parse(record.envelope) : envelope;
     if (proof) {
-      const config = proof.circuit.royalties;
+      const config = proof.circuit.royalties ?? proof.circuit.vat;
       if (
         !config ||
         config.requestContextHash !== row.context_hash ||
         canonical(config.requestContext) !== canonical(context)
       )
         throw fail(409, 'La preuve ne correspond pas au contexte figé de la demande.');
-      if (proof.royaltyManifest && Date.parse(proof.royaltyManifest.expiresAt) <= now)
+      const manifest = proof.royaltyManifest ?? proof.vatManifest;
+      if (manifest && Date.parse(manifest.expiresAt) <= now)
         throw fail(409, 'La signature du lot a expiré.');
     }
     return { row, proof };
@@ -393,8 +395,15 @@ export function createRepository(db) {
           periodId: row.period_id,
           verifiedBy: actor.user,
           units: 1,
-          amountCents: fields.royalty_amount_cents * (fields.royalty_negative ? -1 : 1),
-          companyId: proof.royaltyManifest?.companyId ?? null,
+          ...(proof.circuit.vat
+            ? {
+                salesCents: fields.sales_vat,
+                creditCents: fields.credit_vat,
+                invoiceCount: fields.invoice_count,
+                amountCents: fields.sales_vat - fields.credit_vat,
+              }
+            : { amountCents: fields.royalty_amount_cents * (fields.royalty_negative ? -1 : 1) }),
+          companyId: proof.royaltyManifest?.companyId ?? proof.vatManifest?.companyId ?? null,
         };
         transition(row.org_id, row.id, 'verificationSucceeded', now);
         run(
@@ -694,6 +703,8 @@ export function createRepository(db) {
         const row = get('SELECT * FROM control_requests WHERE org_id=? AND id=?', org, request);
         if (!row) throw fail(404, 'Demande introuvable.');
         if (row.state !== 'draft') throw fail(409, 'Cette demande a déjà été envoyée.');
+        if (!getControl(row.module, row.version).requestCircuit)
+          throw fail(409, 'Mettez à jour le brouillon avec le modèle financé avant de l’envoyer.');
         if (row.previous_request && confirmUnits !== 1)
           throw fail(409, 'Confirmez la réservation d’un nouveau contrôle.');
         if (row.due_date < new Date(now).toISOString().slice(0, 10))
@@ -905,13 +916,19 @@ export function createRepository(db) {
         `SELECT r.id,r.org_id,o.name AS organization,r.partner,r.module,r.version,r.state,
         r.period_start,r.period_end,r.due_date,r.required_documents,r.source_mode,r.issuer_id,r.parameters,
         r.context_hash,r.revision,r.recipient_company,r.recipient_org_id,r.verify_until,
+        (SELECT name FROM issuers WHERE id=r.issuer_id) AS issuer_name,
+        CASE WHEN r.state='inProgress' THEN json_extract(s.snapshot,'$.context') END AS request_context,
+        CASE WHEN r.recipient_company IS NOT NULL THEN sender.email END AS requester_email,
         (SELECT id FROM control_invitations i WHERE i.request_id=r.id ORDER BY i.created_at DESC LIMIT 1) AS invitation_id
         FROM control_requests r JOIN organizations o ON o.id=r.org_id
+        LEFT JOIN control_request_revisions s ON s.request_id=r.id AND s.revision=r.revision
+        LEFT JOIN users sender ON sender.id=s.created_by
         WHERE r.recipient_user_id=? ORDER BY r.due_date,r.created_by,r.id`,
         user,
       ).map((row) => ({
         ...row,
         ...history(row.id, false),
+        request_context: JSON.parse(row.request_context),
         required_documents: JSON.parse(row.required_documents),
         parameters: JSON.parse(row.parameters),
         moduleTitle: getControl(row.module, row.version).title,

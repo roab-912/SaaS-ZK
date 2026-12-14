@@ -88,10 +88,13 @@ function InvitationSummary({ request }) {
         </p>
       )}
       <p>
-        Le commanditaire verra :{' '}
+        Le commanditaire recevra notamment{' '}
         {request.publicFields.map((field) => publicLabels[field] ?? field).join(', ')}.
       </p>
       <p className="help">
+        {request.module === 'royalties' &&
+          request.parameters.rateBps > 0 &&
+          'Le taux et le montant permettent d’estimer les ventes nettes du produit après arrondi. '}
         Votre réponse est gratuite. Seule l’organisation qui a demandé le contrôle utilise sa
         capacité pilote.
       </p>
@@ -177,7 +180,7 @@ export function InvitationLanding({ credential, user, onAuthenticate, onAccepted
           ? 'Demande acceptée. Vous la retrouverez dans « Demandes reçues ». Votre réponse reste gratuite.'
           : 'Demande déclinée. Le contrôle ne sera pas décompté.',
       );
-      if (action === 'accept') onAccepted?.();
+      if (action === 'accept') onAccepted?.(result);
     } catch (cause) {
       setError(cause.message);
     } finally {
@@ -262,7 +265,7 @@ export function InvitationLanding({ credential, user, onAuthenticate, onAccepted
         <p role="status">État de la demande : {stateNames[request.state] ?? request.state}.</p>
       )}
       {request && user && ['inProgress', 'awaitingVerification'].includes(request.state) && (
-        <Button onClick={onAccepted}>Ouvrir mes demandes reçues</Button>
+        <Button onClick={() => onAccepted(request)}>Ouvrir mon dossier</Button>
       )}
     </>
   );
@@ -313,7 +316,7 @@ export function ReceiptHistory({ request }) {
     </>
   );
 }
-export function ReceivedRequests({ user, onAuthenticate, onPrepareRoyalty }) {
+export function ReceivedRequests({ user, onAuthenticate, onOpenRequest }) {
   const [requests, setRequests] = useState([]);
   const [organizations, setOrganizations] = useState([]);
   const [selectedOrgs, setSelectedOrgs] = useState({});
@@ -344,11 +347,12 @@ export function ReceivedRequests({ user, onAuthenticate, onPrepareRoyalty }) {
     setError('');
     try {
       const organizationId = selectedOrgs[request.id];
-      await api('/invitations/' + request.invitation_id + '/accept', {
+      const accepted = await api('/invitations/' + request.invitation_id + '/accept', {
         ...(organizationId ? { recipientOrgId: organizationId } : {}),
         ...(companies[request.id] ? { company: companies[request.id] } : {}),
       });
       refresh((n) => n + 1);
+      onOpenRequest?.(accepted);
     } catch (cause) {
       setError(cause.message);
     } finally {
@@ -431,19 +435,25 @@ export function ReceivedRequests({ user, onAuthenticate, onPrepareRoyalty }) {
           {!request.delivery && request.required_documents.length > 0 && (
             <p>À préparer : {request.required_documents.join(' ')}</p>
           )}
-          {request.module === 'royalties' &&
-            request.version >= 2 &&
+          {['vat', 'royalties'].includes(request.module) &&
+            request.version === 2 &&
             request.state === 'inProgress' && (
               <div className="account-panel">
                 <p className="help">
-                  Importez vos factures UBL puis suivez les étapes pour générer gratuitement votre
-                  réponse. Les lignes restent sur votre appareil.
+                  Contrôle pris en charge par {request.organization}. Préparez vos pièces ou
+                  reprenez un lot .clair. Les factures restent sur votre appareil.
                 </p>
-                <Button onClick={() => onPrepareRoyalty?.(request.id)}>
+                <Button onClick={() => onOpenRequest?.({ ...request, requestId: request.id })}>
                   Répondre à la demande
                 </Button>
               </div>
             )}
+          {request.state === 'inProgress' && request.version === 1 && (
+            <p>
+              Cette ancienne demande nécessite une nouvelle invitation. Contactez{' '}
+              {request.requester_email || request.organization}.
+            </p>
+          )}
           {request.state === 'invited' && (
             <div className="account-panel">
               <CompanyChoice

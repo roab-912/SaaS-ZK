@@ -1,5 +1,7 @@
 import { OperationProgress } from '../../components/OperationProgress.jsx';
 import { VatAuthority } from './VatAuthority.jsx';
+import { getControl } from '../../../shared/control-catalog.mjs';
+import { PublicResponse, ResponseHeader } from '../account/FundedResponse.jsx';
 import { JourneySteps } from '../../components/JourneySteps.jsx';
 import { downloadOriginalUbl, vatOriginalsFilename } from '../../lib/ubl-files.js';
 import { verifyVatDocuments, VAT_DOCUMENT_LIMITS } from '../../../shared/vat-documents.mjs';
@@ -18,10 +20,48 @@ import {
   vatPublicValues,
   verifyVatManifest,
   parseEuroCents,
+  vatMoney,
+  matchVatManifest,
 } from '../../../shared/vat.mjs';
 import { VatStatement } from './VatStatement.jsx';
 import { VatGuarantees } from './VatGuarantees.jsx';
-export function VatPage({ notify, refresh, onVerify, onManageSources }) {
+export function VatResponse({ requestId, onBack, notify }) {
+  const [request, setRequest] = useState(null);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    api('/received-requests', undefined, undefined, { signal: controller.signal })
+      .then((rows) => {
+        const row = rows.find((item) => item.id === requestId);
+        if (
+          !row ||
+          row.module !== 'vat' ||
+          row.version !== 2 ||
+          row.state !== 'inProgress' ||
+          !row.request_context
+        )
+          throw Error('Ouvrez une demande de TVA acceptée et en cours.');
+        setRequest(row);
+      })
+      .catch((cause) => {
+        if (!controller.signal.aborted) setError(cause.message);
+      });
+    return () => controller.abort();
+  }, [requestId]);
+  if (error)
+    return (
+      <section className="panel">
+        <p role="alert">{error}</p>
+        <Button onClick={onBack}>Retour aux demandes</Button>
+      </section>
+    );
+  if (!request || request.id !== requestId) return <p role="status">Ouverture de la demande…</p>;
+  return <VatPage key={request.id} request={request} notify={notify} onBack={onBack} />;
+}
+
+export function VatPage({ notify, refresh, onVerify, onManageSources, request, onBack }) {
+  const funding = request ? { requestId: request.id, revision: request.revision } : null;
+  const [delivery, setDelivery] = useState(null);
   const [preparing, setPreparing] = useState(false),
     [batch, setBatch] = useState(null),
     [claim, setClaim] = useState(''),
@@ -58,6 +98,7 @@ export function VatPage({ notify, refresh, onVerify, onManageSources }) {
       throw Error(
         'Ce lot ne contient pas de factures UBL. Faites certifier les XML UBL par votre source de confiance.',
       );
+    if (request) matchVatManifest({ requestContext: request.request_context }, parsed.manifest);
     const issuers = await api('/issuers'),
       verified = await verifyVatManifest(parsed.manifest, issuers);
     if (!verified.valid) throw Error(verified.reason);
@@ -141,10 +182,17 @@ export function VatPage({ notify, refresh, onVerify, onManageSources }) {
       const issuers = await api('/issuers'),
         verified = await verifyVatManifest(batch.manifest, issuers);
       if (!verified.valid) throw Error(verified.reason);
-      const circuit = vatCircuit(vatCapacity(batch.manifest.count));
-      await api('/circuits', circuit);
+      const capacity = vatCapacity(batch.manifest.count);
+      const circuit = request
+        ? await getControl(request.module, request.version).requestCircuit({
+            capacity,
+            requestContext: request.request_context,
+            requestContextHash: request.context_hash,
+          })
+        : vatCircuit(capacity);
+      await api('/circuits', funding ? { funding, circuit } : circuit);
       if (run !== generation.current) return;
-      authorization = await api('/prover/authorize', {});
+      authorization = await api('/prover/authorize', funding ? { funding } : {});
       setProgress('Préparation du circuit TVA public…');
       const compiled = await compileForEngine(circuit);
       if (run !== generation.current) return;
@@ -171,13 +219,24 @@ export function VatPage({ notify, refresh, onVerify, onManageSources }) {
       if (run !== generation.current) return;
       setStage('finish');
       setProgress('Finalisation de la preuve…');
-      await api('/prover/finish', { token: authorization.token, complete: true });
+      if (funding) {
+        setProgress('Vérification de la réponse sur votre appareil…');
+        task.current = launchProof({ mode: 'verify', compiled, envelope: proof, issuers });
+        const verdict = await task.current.promise;
+        if (run !== generation.current) return;
+        if (!verdict.valid)
+          throw Error(
+            verdict.sources?.[0]?.reason ||
+              'La preuve est invalide. Vérifiez le lot puis réessayez.',
+          );
+        await api('/prover/finish', { funding });
+      } else await api('/prover/finish', { token: authorization.token, complete: true });
       authorization = null;
       if (run !== generation.current) return;
       setResult(proof);
       setClaim('');
       setSource(verified);
-      await refresh();
+      if (!funding) await refresh();
       notify('Preuve de TVA générée et vérifiée sur votre appareil.');
     } catch (e) {
       if (run === generation.current) {
@@ -185,7 +244,7 @@ export function VatPage({ notify, refresh, onVerify, onManageSources }) {
         notify(e.message, true);
       }
     } finally {
-      if (authorization?.token)
+      if (!funding && authorization?.token)
         try {
           await api('/prover/finish', { token: authorization.token, complete: false });
         } catch {}
@@ -213,10 +272,118 @@ export function VatPage({ notify, refresh, onVerify, onManageSources }) {
   if (preparing)
     return (
       <VatAuthority
+        request={request}
         onBack={() => setPreparing(false)}
         onReady={receiveSignedBatch}
         onManageSources={onManageSources}
       />
+    );
+  if (request)
+    return (
+      <>
+        <ResponseHeader
+          request={request}
+          step={delivery ? 3 : result ? 2 : batch ? 1 : 0}
+          back={onBack}
+          busy={busy}
+        />
+        <section className="panel form-panel">
+          {error && (
+            <p className="validation invalid" role="alert">
+              {error}
+            </p>
+          )}
+          {!batch && (
+            <div className="journey-start">
+              <h2>Préparer mes pièces</h2>
+              <p>
+                Choisissez le fichier .clair fourni par votre source. Clair contrôle la signature et
+                les factures sur cet appareil.
+              </p>
+              <label>
+                Reprendre avec un lot préparé (.clair)
+                <input
+                  type="file"
+                  accept=".clair,application/json"
+                  disabled={busy}
+                  onChange={(event) => {
+                    load(event.target.files?.[0]);
+                    event.target.value = '';
+                  }}
+                />
+              </label>
+              <details className="journey-details">
+                <summary>Je dois encore faire signer mes factures</summary>
+                <p>
+                  Si vous êtes habilité à signer pour la source demandée, préparez ici les factures
+                  et les avoirs de toute la période. Sinon, demandez-lui le lot signé.
+                </p>
+                <Button variant="secondary" disabled={busy} onClick={startPreparation}>
+                  Importer mes factures XML
+                </Button>
+              </details>
+            </div>
+          )}
+          {batch && !result && (
+            <form onSubmit={generate}>
+              <h2>Lot signé prêt</h2>
+              <p>
+                {manifest.companyId} · {manifest.count} pièces · TVA après avoirs{' '}
+                {vatMoney(totals.net)}
+              </p>
+              <p>
+                Signature vérifiée · {source.issuerName}. Le calcul reste gratuit et vous pourrez
+                relire la réponse avant son envoi.
+              </p>
+              <Button type="submit" variant="full" disabled={busy}>
+                Calculer ma réponse
+              </Button>
+            </form>
+          )}
+          {busy && !result && (
+            <OperationProgress
+              stage={stage}
+              message={progress || 'Contrôle de la clôture signée…'}
+              onCancel={() => {
+                generation.current++;
+                task.current?.cancel();
+                setBusy(false);
+              }}
+            />
+          )}
+          {result && (
+            <PublicResponse
+              request={request}
+              envelope={result}
+              delivery={delivery}
+              setDelivery={setDelivery}
+              busy={busy}
+              setBusy={setBusy}
+            />
+          )}
+          {batch && (
+            <>
+              <details className="journey-details">
+                <summary>Conserver une copie privée du lot (avancé)</summary>
+                <p>Cette archive contient les factures. Gardez-la pour vous.</p>
+                {originalsDownload}
+              </details>
+              {!delivery && (
+                <Button
+                  variant="secondary"
+                  disabled={busy}
+                  onClick={() => {
+                    startPreparation();
+                    setPreparing(false);
+                  }}
+                >
+                  Recommencer avec un autre lot
+                </Button>
+              )}
+            </>
+          )}
+        </section>
+      </>
     );
   return (
     <>

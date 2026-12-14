@@ -1,6 +1,6 @@
 # Préparer un lot de redevances
 
-Depuis une demande acceptée, le répondant importe ses pièces ou reprend un lot préparé, puis choisit « Calculer ma réponse ». Clair génère et vérifie la preuve localement. Le répondant relit les informations publiques et choisit « Transmettre gratuitement ». Le fichier privé reste sur son appareil. Le [pilote financé](PILOTE-REDEVANCES.md) décrit les reçus, la vérification et les corrections.
+Depuis une demande acceptée, le répondant importe ses pièces ou reprend un lot préparé, puis choisit « Calculer ma réponse ». Clair génère et vérifie la preuve localement. Le répondant relit les informations publiques et choisit « Transmettre ma réponse ». Le montant et le taux publics permettent d’estimer la base nette du produit à l’arrondi près pour tout taux positif. Le fichier privé reste sur son appareil. Le [pilote financé](PILOTE-REDEVANCES.md) décrit les reçus, la vérification et les corrections.
 
 ## Parcours
 

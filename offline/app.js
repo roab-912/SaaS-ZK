@@ -93,8 +93,8 @@ button.onclick = async () => {
       if (!r.valid || !r.result)
         throw Error('Demande refusée. Preuve invalide ou source non approuvée.');
       const manifest = r.vatManifest;
-      if (r.vatProgramVersion !== 2 || manifest?.format !== 'clair-vat-manifest/2')
-        throw Error('Demande refusée. Le programme TVA v2 avec originaux est requis.');
+      if (![2, 3].includes(r.vatProgramVersion) || manifest?.format !== 'clair-vat-manifest/2')
+        throw Error('Demande refusée. Un programme TVA v2 ou v3 avec originaux est requis.');
       if (manifest.companyId !== company)
         throw Error('Preuve valide, entreprise différente de la demande.');
       const end = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0))

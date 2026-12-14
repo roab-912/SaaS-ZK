@@ -54,7 +54,7 @@ const request = {
 
 async function contextualRequest(overrides = {}, issuer) {
   const value = { ...request, ...overrides };
-  value.context_hash = await controlContextHash({
+  value.request_context = {
     requestId: value.id,
     revision: value.revision,
     organizationId: value.org_id,
@@ -74,7 +74,8 @@ async function contextualRequest(overrides = {}, issuer) {
         }
       : { mode: 'declared' },
     parameters: value.parameters,
-  });
+  };
+  value.context_hash = await controlContextHash(value.request_context);
   return value;
 }
 const royaltyDraft = createRoyaltyDraft({
@@ -150,7 +151,7 @@ test('declared flow checks locally and explicitly sends only a public envelope w
       '/prover/finish',
     ]);
     api.mockResolvedValueOnce({ id: 'recu-1', at: Date.now() });
-    await userEvent.click(screen.getByRole('button', { name: /Transmettre gratuitement/ }));
+    await userEvent.click(screen.getByRole('button', { name: /Transmettre ma réponse/ }));
     expect(api.mock.lastCall).toEqual([
       '/proofs',
       { funding: { requestId: request.id, revision: 1 }, envelope: proof },

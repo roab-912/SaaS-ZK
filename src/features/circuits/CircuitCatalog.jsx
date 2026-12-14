@@ -2,8 +2,8 @@ import { matchesSearch } from '../../lib/search.js';
 import React, { useState } from 'react';
 import { ArrowRight, Braces, Fingerprint, ListFilter, LoaderCircle } from 'lucide-react';
 import { ENGINE, ZK_ENGINES } from '../../../shared/engines.mjs';
-import { CIRCUIT_CATALOG } from './catalog-model.js';
-export function CircuitCatalog({ onChoose, pending, query = '' }) {
+import { CIRCUIT_CATALOG, REQUEST_CATALOG } from './catalog-model.js';
+export function CircuitCatalog({ onRequest, onChoose, pending, query = '' }) {
   const [engine, setEngine] = useState(ENGINE);
   const icons = {
     age: Fingerprint,
@@ -14,6 +14,27 @@ export function CircuitCatalog({ onChoose, pending, query = '' }) {
   };
   return (
     <section aria-label="Circuits prêts à utiliser" className="circuit-catalog">
+      {onRequest && !query && (
+        <div className="panel">
+          <h2>Contrôles financés par une organisation</h2>
+          <p>
+            Le partenaire répond gratuitement. Ces contrôles ne prennent aucune place dans votre
+            bibliothèque personnelle.
+          </p>
+          <div className="control-choices">
+            {REQUEST_CATALOG.map((control) => (
+              <button
+                className="button secondary"
+                key={control.id}
+                onClick={() => onRequest(control.id)}
+              >
+                Demander · {control.title}
+                <ArrowRight size={16} />
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       <div className="section-heading">
         <div>
           <h2>Que souhaitez-vous prouver ?</h2>

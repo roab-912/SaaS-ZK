@@ -1,4 +1,10 @@
-import { VAT_PROOF_FORMAT, vatManifestSchema, vatConfigSchema } from './vat.mjs';
+import {
+  VAT_PROOF_FORMAT,
+  FUNDED_VAT_PROOF_FORMAT,
+  matchVatManifest,
+  vatManifestSchema,
+  vatConfigSchema,
+} from './vat.mjs';
 import { z } from 'zod';
 import { assertEngineCapabilities } from './engines.mjs';
 import { circuitSchema, validateCircuit, isDate } from './circuit-schema.mjs';
@@ -53,7 +59,7 @@ export const proofSchema = z.discriminatedUnion('format', [
   z
     .object({
       ...base,
-      format: z.literal(VAT_PROOF_FORMAT),
+      format: z.literal([VAT_PROOF_FORMAT, FUNDED_VAT_PROOF_FORMAT]),
       circuit: circuitSchema.extend({ version: z.literal(2), vat: vatConfigSchema }),
       publicInputs: fields(9),
       result: z.literal(true),
@@ -141,6 +147,7 @@ export function publicValues(envelope) {
   if (c.version === 2) proofResult(envelope);
   if (c.vat) {
     const m = vatManifestSchema.parse(envelope.vatManifest);
+    matchVatManifest(c.vat, m);
     if (
       envelope.publicInputs.length !== 9 ||
       BigInt(envelope.publicInputs[7]) !== BigInt(m.commitment) ||
@@ -211,6 +218,7 @@ export function readablePublicValues(envelope) {
     value: type === 'date' ? String(value).replace(/(\d{4})(\d{2})(\d{2})/, '$1-$2-$3') : value,
   }));
 }
+const vatFormat = (vat) => (vat.programVersion === 3 ? FUNDED_VAT_PROOF_FORMAT : VAT_PROOF_FORMAT);
 export function parseProof(raw) {
   validateCircuit(raw?.circuit);
   const envelope = proofSchema.parse(raw);
@@ -229,7 +237,7 @@ export function parseProof(raw) {
   const privateInputs = privateSignedInputs(envelope.circuit);
   const publicSigned = signedInputs(envelope.circuit).filter((i) => i.visibility === 'public');
   const expected = envelope.circuit.vat
-    ? VAT_PROOF_FORMAT
+    ? vatFormat(envelope.circuit.vat)
     : envelope.circuit.royalties
       ? ROYALTY_PROOF_FORMAT
       : privateInputs.length
@@ -255,7 +263,7 @@ export function buildProofEnvelope(raw) {
   const envelope = {
     ...raw,
     format: raw.circuit.vat
-      ? VAT_PROOF_FORMAT
+      ? vatFormat(raw.circuit.vat)
       : raw.circuit.royalties
         ? ROYALTY_PROOF_FORMAT
         : hasPrivate

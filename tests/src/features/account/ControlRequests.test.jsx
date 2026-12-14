@@ -129,12 +129,14 @@ test('a recipient opens the guided redevance import only for an accepted 1.4 req
     required_documents: ['Factures UBL'],
   };
   api.mockImplementation(async (path) => (path === '/received-requests' ? [request] : []));
-  const onPrepareRoyalty = vi.fn();
-  render(<ReceivedRequests user={{ id: 'user-1' }} onPrepareRoyalty={onPrepareRoyalty} />);
+  const onOpenRequest = vi.fn();
+  render(<ReceivedRequests user={{ id: 'user-1' }} onOpenRequest={onOpenRequest} />);
   await userEvent
     .setup()
     .click(await screen.findByRole('button', { name: 'Répondre à la demande' }));
-  expect(onPrepareRoyalty).toHaveBeenCalledWith('royalty-request');
+  expect(onOpenRequest).toHaveBeenCalledWith(
+    expect.objectContaining({ requestId: 'royalty-request', module: 'royalties' }),
+  );
 });
 
 test('a free recipient reads the dated receipt and answers a clarification without a new proof', async () => {

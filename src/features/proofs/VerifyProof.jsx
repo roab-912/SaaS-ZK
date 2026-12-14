@@ -1,3 +1,4 @@
+import { getControl } from '../../../shared/control-catalog.mjs';
 import { flushSync } from 'react-dom';
 import { PublicVerificationReport } from './PublicVerificationReport.jsx';
 import { CopyButton } from '../../components/CopyButton.jsx';
@@ -144,6 +145,7 @@ export function Verify({ initial, notify }) {
     setStatus(null);
     setEnvelope(null);
     setLoadedName('');
+    setExpectedRequestContext('');
     setSources([]);
     setVerificationError('');
     try {
@@ -180,7 +182,7 @@ export function Verify({ initial, notify }) {
       if (
         expectedRequestContext.trim() &&
         expectedRequestContext.trim().toLowerCase() !==
-          envelope.circuit.royalties?.requestContextHash
+          (envelope.circuit.royalties ?? envelope.circuit.vat)?.requestContextHash
       )
         throw Error('La preuve ne correspond pas à l’empreinte de demande attendue.');
       setProgress('Reconstruction du circuit public…');
@@ -218,6 +220,7 @@ export function Verify({ initial, notify }) {
       if (run === generation.current) setBusy(false);
     }
   };
+  const context = (envelope?.circuit?.vat ?? envelope?.circuit?.royalties)?.requestContext;
   let fields = [],
     outcome = null;
   try {
@@ -286,7 +289,7 @@ export function Verify({ initial, notify }) {
                 }}
               />
             </label>
-            {envelope?.circuit.royalties && (
+            {(envelope?.circuit.royalties || envelope?.circuit.vat?.requestContext) && (
               <label>
                 Empreinte de demande attendue <small>(facultatif)</small>
                 <input
@@ -317,9 +320,13 @@ export function Verify({ initial, notify }) {
                 <strong>{status === 'valid' ? 'Preuve valide' : 'Preuve invalide'}</strong>
                 <p>
                   {status === 'valid'
-                    ? outcome
-                      ? 'La preuve confirme que la règle donne vrai.'
-                      : 'La preuve confirme que la règle donne faux. La preuve est valide, la condition n’est pas satisfaite.'
+                    ? context
+                      ? context.source.mode === 'signed'
+                        ? 'Calcul et signature vérifiés. La source atteste le contenu du lot.'
+                        : 'Calcul vérifié sur les données déclarées. Leur origine reste déclarative.'
+                      : outcome
+                        ? 'La preuve confirme que la règle donne vrai.'
+                        : 'La preuve confirme que la règle donne faux. La preuve est valide, la condition n’est pas satisfaite.'
                     : verificationError ||
                       'La preuve, le circuit ou les paramètres ne correspondent pas.'}
                 </p>
@@ -354,15 +361,36 @@ export function Verify({ initial, notify }) {
                         : 'Attestations publiques jointes'
                       : 'Données déclarées · Non certifiées'}
               </Badge>
-              <h3>{circuitName(envelope.circuit)}</h3>
+              {context ? (
+                <>
+                  <h3>{getControl(context.moduleId, context.moduleVersion).title}</h3>
+                  <p>
+                    Pour {context.partnerId} · dossier {context.requestId.slice(0, 8)} · révision{' '}
+                    {context.revision}
+                  </p>
+                  <p className="help">
+                    {status === 'valid' && expectedRequestContext.trim()
+                      ? 'La preuve correspond à la demande attendue.'
+                      : 'Pour comparer ce fichier à votre demande, renseignez son empreinte dans les options avancées.'}
+                  </p>
+                </>
+              ) : (
+                <h3>{circuitName(envelope.circuit)}</h3>
+              )}
               <details className="journey-details">
                 <summary>Détails du moteur de preuve</summary>
                 <p className="help">Moteur : {engineName(envelope.engine)}</p>
               </details>
               <p>{envelope.circuit.description}</p>
-              <div className="statement">{describe(envelope.circuit)}</div>
-              <h4>{status === 'valid' ? 'Résultat prouvé' : 'Résultat annoncé — à vérifier'}</h4>
-              <p>{outcome === null ? 'Indéterminé' : outcome ? 'Vrai' : 'Faux'}</p>
+              {!context && (
+                <>
+                  <div className="statement">{describe(envelope.circuit)}</div>
+                  <h4>
+                    {status === 'valid' ? 'Résultat prouvé' : 'Résultat annoncé — à vérifier'}
+                  </h4>
+                  <p>{outcome === null ? 'Indéterminé' : outcome ? 'Vrai' : 'Faux'}</p>
+                </>
+              )}
               {envelope.circuit.vat && (
                 <VatStatement
                   circuit={envelope.circuit}

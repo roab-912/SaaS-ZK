@@ -30,7 +30,8 @@ for (const engine of [ENGINE, PLONK_ENGINE, FFLONK_ENGINE]) {
     expect(
       await page.screenshot({ path: 'test-results/dashboard-desktop.png', fullPage: true }),
     ).toMatchSnapshot('dashboard-desktop.png', { maxDiffPixels: 0 });
-    await page.getByRole('button', { name: 'Créer un circuit', exact: true }).click();
+    await page.getByRole('button', { name: 'Tous les circuits', exact: true }).click();
+    await page.getByRole('button', { name: 'Circuit personnalisé', exact: true }).click();
     await page.getByLabel('Adresse e-mail').fill(engine + '@example.test');
     await page.getByLabel('Mot de passe', { exact: true }).fill('long-password-123');
     await page.getByRole('button', { name: 'Créer mon compte' }).click();
@@ -178,7 +179,8 @@ for (const engine of [ENGINE, PLONK_ENGINE, FFLONK_ENGINE]) {
       if (r.url().includes('/api/')) bodies.push(r.postData() || '');
     });
     await page.goto('/');
-    await page.getByRole('button', { name: 'Créer un circuit', exact: true }).click();
+    await page.getByRole('button', { name: 'Tous les circuits', exact: true }).click();
+    await page.getByRole('button', { name: 'Circuit personnalisé', exact: true }).click();
     await page.getByLabel('Adresse e-mail').fill('false-' + engine + '@example.test');
     await page.getByLabel('Mot de passe', { exact: true }).fill('long-password-123');
     await page.getByRole('button', { name: 'Créer mon compte' }).click();
@@ -193,7 +195,8 @@ for (const engine of [ENGINE, PLONK_ENGINE, FFLONK_ENGINE]) {
       page.getByRole('button', { name: 'Configurer Stripe pour souscrire' }).first(),
     ).toBeVisible();
     await page.getByRole('button', { name: 'Vue d’ensemble' }).click();
-    await page.getByRole('button', { name: /Condition de majorité/ }).click();
+    await page.getByRole('button', { name: 'Tous les circuits', exact: true }).click();
+    await page.getByRole('button', { name: 'Utiliser Condition de majorité' }).click();
     await page.getByRole('button', { name: 'Personnaliser ce circuit' }).click();
     await page.getByLabel('Nom du circuit').fill('Comparaison privée');
     await page.getByText('Options avancées de la preuve', { exact: true }).click();
@@ -294,7 +297,8 @@ for (const privateInput of [false, true]) {
         if (r.url().includes('/api/')) requests.push(r.postData() ?? '');
       });
       await page.goto('/');
-      await page.getByRole('button', { name: 'Créer un circuit', exact: true }).click();
+      await page.getByRole('button', { name: 'Tous les circuits', exact: true }).click();
+      await page.getByRole('button', { name: 'Circuit personnalisé', exact: true }).click();
       await page.getByLabel('Adresse e-mail').fill('sources-' + privateInput + '@example.test');
       await page.getByLabel('Mot de passe', { exact: true }).fill('long-password-123');
       await page.getByRole('button', { name: 'Créer mon compte' }).click();
@@ -321,7 +325,8 @@ for (const privateInput of [false, true]) {
       await page.getByRole('button', { name: 'Enregistrer la source' }).click();
       await expect(page.getByText('Banque de test — simulation', { exact: true })).toBeVisible();
       await page.getByRole('button', { name: 'Vue d’ensemble' }).click();
-      await page.getByRole('button', { name: /Capacité financière Prouvez/ }).click();
+      await page.getByRole('button', { name: 'Tous les circuits', exact: true }).click();
+      await page.getByRole('button', { name: 'Utiliser Capacité financière' }).click();
       await page.getByRole('button', { name: 'Personnaliser ce circuit' }).click();
       await expect(
         page
@@ -525,7 +530,8 @@ for (const privateInput of [false, true]) {
 
 test('new circuit and removal of birth both allow a single integer equals 18', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Créer un circuit', exact: true }).click();
+  await page.getByRole('button', { name: 'Tous les circuits', exact: true }).click();
+  await page.getByRole('button', { name: 'Circuit personnalisé', exact: true }).click();
   await page.getByLabel('Adresse e-mail').fill('integer-equals@example.test');
   await page.getByLabel('Mot de passe', { exact: true }).fill('long-password-123');
   await page.getByRole('button', { name: 'Créer mon compte' }).click();
@@ -540,7 +546,7 @@ test('new circuit and removal of birth both allow a single integer equals 18', a
     page.getByRole('button', { name: 'Configurer Stripe pour souscrire' }).first(),
   ).toBeVisible();
   await page.getByRole('button', { name: 'Vue d’ensemble' }).click();
-  await page.getByRole('button', { name: 'Créer un circuit', exact: true }).click();
+  await page.getByRole('button', { name: 'Tous les circuits', exact: true }).click();
   await page.getByRole('button', { name: 'Circuit personnalisé', exact: true }).click();
   await expect(page.getByLabel('Nom du circuit')).toHaveValue('Nouveau circuit');
   await expect(page.getByLabel('Libellé', { exact: true })).toHaveCount(1);
@@ -548,7 +554,8 @@ test('new circuit and removal of birth both allow a single integer equals 18', a
   await expect(page.getByLabel('Valeur fixe', { exact: true })).toHaveValue('18');
   await expect(page.getByText('Votre règle est prête')).toBeVisible();
   await page.getByRole('button', { name: 'Vue d’ensemble' }).click();
-  await page.getByRole('button', { name: /Condition de majorité/ }).click();
+  await page.getByRole('button', { name: 'Tous les circuits', exact: true }).click();
+  await page.getByRole('button', { name: 'Utiliser Condition de majorité' }).click();
   await page.getByRole('button', { name: 'Personnaliser ce circuit' }).click();
   await page.getByRole('button', { name: 'Supprimer l’entrée Date de naissance' }).click();
   await expect(page.getByLabel('Entrée utilisée').nth(0)).toHaveValue('cutoff');

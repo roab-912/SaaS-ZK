@@ -1,7 +1,7 @@
 import React from 'react';
 
 export function VatGuarantees({ programVersion = 2 }) {
-  const uniqueInCircuit = programVersion === 2;
+  const uniqueInCircuit = programVersion >= 2;
   return (
     <section className="panel explanation vat-guarantees" aria-labelledby="vat-guarantees-title">
       <h2 id="vat-guarantees-title">Ce que la preuve garantit</h2>

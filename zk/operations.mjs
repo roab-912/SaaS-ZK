@@ -1,5 +1,10 @@
 import { verifyVatDocuments } from '../shared/vat-documents.mjs';
-import { parseVatBatch, verifyVatManifest } from '../shared/vat.mjs';
+import {
+  parseVatBatch,
+  verifyVatManifest,
+  validateVatBinding,
+  matchVatManifest,
+} from '../shared/vat.mjs';
 import { validateCircuit } from '../shared/circuit-schema.mjs';
 import { circuitHash } from '../shared/circuit-model.mjs';
 import { ENGINE, parseProof, readablePublicValues } from '../shared/proof.mjs';
@@ -19,6 +24,7 @@ export async function executeZkOperation(payload, registry, onProgress = () => {
     throw Error('Opération ZK invalide.');
   const envelope = payload.mode === 'verify' ? parseProof(payload.envelope) : null;
   const circuit = envelope?.circuit ?? validateCircuit(payload.circuit);
+  if (circuit.vat) await validateVatBinding(circuit);
   if (circuit.royalties) await validateRoyaltyCircuitBinding(circuit);
   const engineId = envelope?.engine ?? payload.engine ?? circuit.engine ?? ENGINE;
   if (circuit.engine && circuit.engine !== engineId) throw Error('Moteur du circuit incompatible.');
@@ -67,6 +73,7 @@ export async function executeZkOperation(payload, registry, onProgress = () => {
   onProgress('Contrôle des données sur votre appareil…', 'validate');
   if (circuit.vat) {
     const batch = parseVatBatch(payload.vatBatch);
+    matchVatManifest(circuit.vat, batch.manifest);
     const source = await verifyVatManifest(batch.manifest, payload.issuers);
     if (!source.valid) throw Error(source.reason);
     await verifyVatDocuments(batch);
