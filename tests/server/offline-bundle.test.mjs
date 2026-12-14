@@ -1,5 +1,9 @@
 import { test, expect } from 'vitest';
-import { offlineRelease, OFFLINE_LAUNCHER } from '../../server/offline-bundle.mjs';
+import {
+  offlineRelease,
+  OFFLINE_LAUNCHER,
+  OFFLINE_EXTRACTION,
+} from '../../server/offline-bundle.mjs';
 import { offlineFixture } from '../helpers/offline.mjs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -11,7 +15,11 @@ test('portable release is unavailable if archive size does not match its metadat
     expect((await offlineRelease(f.dir)).available).toBe(false);
     await writeFile(join(f.dir, 'logiciel.zip'), 'corrupted');
     expect((await offlineRelease(f.dir)).available).toBe(false);
-    expect(OFFLINE_LAUNCHER).toContain('Expand-Archive');
+    expect(OFFLINE_EXTRACTION).toContain("Expand-Archive -LiteralPath 'logiciel.zip'");
+    expect(OFFLINE_EXTRACTION).toContain('-ErrorAction Stop');
+    expect(OFFLINE_LAUNCHER).toContain(OFFLINE_EXTRACTION);
+    expect(OFFLINE_LAUNCHER).toContain('if not exist "logiciel\\node.exe" goto failed');
+    expect(OFFLINE_LAUNCHER).toContain('.\\node.exe --import');
     expect(OFFLINE_LAUNCHER).toContain('--import ./offline/network.mjs');
     expect(OFFLINE_LAUNCHER).not.toContain('npm');
   } finally {

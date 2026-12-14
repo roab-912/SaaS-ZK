@@ -8,13 +8,15 @@ import { Noir } from '@noir-lang/noir_js';
 import { UltraHonkBackend } from '@aztec/bb.js';
 import { spawn, execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { mkdir, readFile } from 'node:fs/promises';
+import { mkdir, readFile, realpath } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { Readable } from 'node:stream';
 import { createWriteStream } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { once } from 'node:events';
 import { serverFixture } from './helpers/server.mjs';
+import { OFFLINE_EXTRACTION } from '../server/offline-bundle.mjs';
+import { digestFile } from '../scripts/build-offline.mjs';
 import { offlineFixture } from './helpers/offline.mjs';
 import { privateFixture } from './helpers/private-attestation.mjs';
 import { compileCircuit } from '../server/compiler.mjs';
@@ -47,30 +49,25 @@ test('downloaded Windows application verifies all engines, private signatures an
       .run('vat-demo', 'Autorité TVA test', JSON.stringify(v.pub));
     const response = await online.request('/offline-verifier');
     expect(response.status).toBe(200);
-    const download = join(temp.dir, 'download.zip');
+    // GitHub Windows runners can supply an 8.3 alias for TEMP. Extract from
+    // the real directory, using the same relative paths as the launcher.
+    const root = await realpath(temp.dir);
+    const download = join(root, 'download.zip');
     await pipeline(Readable.fromWeb(response.body), createWriteStream(download));
-    const outer = join(temp.dir, 'outer'),
+    const outer = join(root, 'Clair hors ligne'),
       app = join(outer, 'logiciel');
-    await mkdir(app, { recursive: true });
+    await mkdir(outer);
     await promisify(execFile)('tar.exe', ['-x', '-f', download, '-C', outer], {
       windowsHide: true,
       timeout: 90000,
     });
-    // Exercise the same extraction engine used by demarrer.cmd.
     await promisify(execFile)(
       'powershell.exe',
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        "Expand-Archive -LiteralPath '" +
-          join(outer, 'logiciel.zip').replaceAll("'", "''") +
-          "' -DestinationPath '" +
-          app.replaceAll("'", "''") +
-          "'",
-      ],
-      { windowsHide: true, timeout: 120000 },
+      ['-NoProfile', '-NonInteractive', '-Command', OFFLINE_EXTRACTION],
+      { cwd: outer, windowsHide: true, timeout: 120000 },
     );
+    const executable = join(app, 'node.exe');
+    expect(await digestFile(executable)).toEqual(await digestFile(process.execPath));
     expect(JSON.parse(await readFile(join(outer, 'sources.clair'), 'utf8')).issuers).toHaveLength(
       4,
     );
@@ -78,7 +75,7 @@ test('downloaded Windows application verifies all engines, private signatures an
       await (await online.request('/verification-registry')).json(),
     );
     child = spawn(
-      join(app, 'node.exe'),
+      executable,
       [
         '--import',
         './offline/network.mjs',
@@ -94,8 +91,8 @@ test('downloaded Windows application verifies all engines, private signatures an
         env: {
           SystemRoot: process.env.SystemRoot,
           PATH: process.env.PATH,
-          TEMP: temp.dir,
-          TMP: temp.dir,
+          TEMP: root,
+          TMP: root,
         },
       },
     );
@@ -113,6 +110,10 @@ test('downloaded Windows application verifies all engines, private signatures an
           clearTimeout(timer);
           resolve(m[0]);
         }
+      });
+      child.once('error', (error) => {
+        clearTimeout(timer);
+        reject(error);
       });
       child.once('exit', (code) => {
         clearTimeout(timer);
@@ -353,7 +354,7 @@ test('downloaded Windows application verifies all engines, private signatures an
     expect(errors).not.toContain('Downloading CRS');
   } finally {
     await browser?.close();
-    if (child && child.exitCode === null) {
+    if (child?.pid && child.exitCode === null && child.signalCode === null) {
       const exit = once(child, 'exit');
       child.kill();
       await exit;

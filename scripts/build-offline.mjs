@@ -1,7 +1,7 @@
 import { runtimeAssets } from '../offline/integrity.mjs';
 import { verificationPrograms } from '../shared/trust-snapshot.mjs';
 import { assertSupportedRuntime } from '../server/runtime-policy.mjs';
-import { cp, readFile, writeFile, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
+import { cp, readFile, readdir, writeFile, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { createReadStream, createWriteStream } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { Readable, Transform } from 'node:stream';
@@ -175,11 +175,17 @@ export async function buildOffline({
     );
     console.log('Création de l’archive (' + dependencies + ' dépendances embarquées)…');
     const pending = join(output, 'logiciel.next.zip');
-    await promisify(execFile)('tar.exe', ['-a', '-c', '-f', pending, '-C', stage, '.'], {
-      timeout: 300000,
-      maxBuffer: 1024 * 1024,
-      windowsHide: true,
-    });
+    // A synthetic "./" at the ZIP root is rejected by some Expand-Archive versions.
+    const entries = (await readdir(stage)).sort();
+    await promisify(execFile)(
+      join(process.env.SystemRoot, 'System32', 'tar.exe'),
+      ['-a', '-c', '-f', pending, '-C', stage, ...entries],
+      {
+        timeout: 300000,
+        maxBuffer: 1024 * 1024,
+        windowsHide: true,
+      },
+    );
     const info = {
       format: 'clair-offline-release/2',
       version,
