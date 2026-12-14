@@ -1,9 +1,9 @@
 import './network.mjs';
 import { verifyOffline } from './verification.mjs';
-process.on('message', async ({ proof, snapshot }) => {
+process.on('message', async ({ proof, snapshot, expected }) => {
   let message;
   try {
-    message = { result: await verifyOffline(proof, snapshot) };
+    message = { result: await verifyOffline(proof, snapshot, { expected }) };
   } catch {
     message = {
       error:

@@ -204,7 +204,22 @@ test(
             )
           ).valid,
         ).toBe(true);
-        if (signed) repo.setOrganizationSource(org, issuer.id, false);
+        if (signed) {
+          expect((await get(root, owner)).requests[0]).toMatchObject({
+            delivery: { sourceApproved: true },
+            currentSource: 'approved',
+          });
+          repo.setOrganizationSource(org, issuer.id, false);
+          expect((await get(root, owner)).requests[0]).toMatchObject({
+            delivery: { sourceApproved: true },
+            currentSource: 'withdrawn',
+          });
+          repo.saveIssuer({ ...issuer, approved: false });
+          expect((await get(root, owner)).requests[0]).toMatchObject({
+            delivery: { sourceApproved: true },
+            currentSource: 'revoked',
+          });
+        }
         expect(await verify(owner)).toEqual(report);
         await post(path + '/review', owner, {
           revision: 1,

@@ -1,3 +1,5 @@
+import { verificationPrograms } from '../../shared/trust-snapshot.mjs';
+import metadata from '../../package.json' with { type: 'json' };
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve, sep } from 'node:path';
@@ -9,7 +11,9 @@ export async function offlineFixture() {
   await writeFile(
     join(dir, 'release.json'),
     JSON.stringify({
-      format: 'clair-offline-release/1',
+      format: 'clair-offline-release/2',
+      version: metadata.version,
+      programs: verificationPrograms,
       platform: 'win32-x64',
       nodeVersion: '24.22.2',
       bytes: bytes.length,

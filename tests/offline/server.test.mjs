@@ -33,11 +33,20 @@ test('local verifier rejects hostile origins, hosts and tokens and exposes no ex
     });
     expect(hostStatus).toBe(403);
     expect((await post({}, 'invalid')).status).toBe(400);
+    const wrapper = {
+      format: 'clair-check/1',
+      proof: { circuit: { vat: { requestContext: {} } } },
+      expected: { format: 'clair-expected/1', requestContextHash: 'a'.repeat(64) },
+    };
+    expect((await post({}, JSON.stringify(wrapper))).status).toBe(400);
+    const unsupported = await post({}, JSON.stringify({ format: 'clair-proof/9', circuit: {} }));
+    expect(unsupported.status).toBe(400);
+    expect((await unsupported.json()).error).toMatch(/Version/);
     expect((await (await post({})).json()).result).toBe(false);
     expect(verify).toHaveBeenCalledTimes(1);
     expect((await fetch(app.address + '/.env')).status).toBe(404);
     expect((await fetch(app.address + '/api/session')).status).toBe(404);
-    expect((await (await fetch(app.address + '/snapshot')).json()).format).toBe('clair-trust/1');
+    expect((await (await fetch(app.address + '/snapshot')).json()).format).toBe('clair-trust/2');
   } finally {
     await app?.close();
     await files.close();

@@ -34,7 +34,7 @@ export function ublFiles(count = 2, peppol = false) {
     bytes: f.bytes,
   }));
 }
-export async function ublFixture(count = 2, real = false) {
+export async function ublFixture(count = 2, real = false, issuerId = 'vat-demo') {
   const f = await vatFixture(count),
     files = ublFiles(count);
   const imported = await importUblFiles(files, {
@@ -58,6 +58,7 @@ export async function ublFixture(count = 2, real = false) {
   const manifest = await signVatManifest(
     {
       ...f.manifest,
+      issuerId,
       format: 'clair-vat-manifest/2',
       companyId: imported.draft.companyId,
       companyHash: commitment.companyHash,
@@ -92,5 +93,14 @@ export async function ublFixture(count = 2, real = false) {
         manifest.companyHash,
       ],
     });
-  return { ...f, files, imported, batch, manifest, values, envelope };
+  return {
+    ...f,
+    issuers: f.issuers.map((i) => ({ ...i, id: issuerId })),
+    files,
+    imported,
+    batch,
+    manifest,
+    values,
+    envelope,
+  };
 }

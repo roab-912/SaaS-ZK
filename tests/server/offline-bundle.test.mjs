@@ -7,6 +7,8 @@ test('portable release is unavailable if archive size does not match its metadat
   const f = await offlineFixture();
   try {
     expect((await offlineRelease(f.dir)).available).toBe(true);
+    await writeFile(join(f.dir, 'logiciel.zip'), 'Fake public software archive');
+    expect((await offlineRelease(f.dir)).available).toBe(false);
     await writeFile(join(f.dir, 'logiciel.zip'), 'corrupted');
     expect((await offlineRelease(f.dir)).available).toBe(false);
     expect(OFFLINE_LAUNCHER).toContain('Expand-Archive');

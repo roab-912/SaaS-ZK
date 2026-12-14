@@ -1,3 +1,5 @@
+import { runtimeAssets } from '../offline/integrity.mjs';
+import { verificationPrograms } from '../shared/trust-snapshot.mjs';
 import { assertSupportedRuntime } from '../server/runtime-policy.mjs';
 import { cp, readFile, writeFile, mkdir, mkdtemp, rename, rm } from 'node:fs/promises';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -134,8 +136,13 @@ export async function buildOffline({
     await cp(ptau, ptauDest);
     manifest.push({ path: 'data/zk-parameters/ppot0080-16.ptau', ...(await digestFile(ptauDest)) });
     console.log('Copie du logiciel et de Node.js portable…');
-    for (const folder of ['offline', 'shared', 'zk'])
-      await cp(join(root, folder), join(stage, folder), { recursive: true });
+    const { version } = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+    const assets = await runtimeAssets(root);
+    for (const path of assets) {
+      if (path === 'package.json' || path === 'node.exe') continue;
+      await mkdir(dirname(join(stage, path)), { recursive: true });
+      await cp(join(root, path), join(stage, path));
+    }
     await cp(process.execPath, join(stage, 'node.exe'));
     const licence = await fetch(
       'https://raw.githubusercontent.com/nodejs/node/v' + process.versions.node + '/LICENSE',
@@ -147,7 +154,7 @@ export async function buildOffline({
     await writeFile(join(stage, 'NODE-LICENSE.txt'), licenseText);
     await writeFile(
       join(stage, 'package.json'),
-      JSON.stringify({ name: 'clair-offline', version: '0.1.0', private: true, type: 'module' }),
+      JSON.stringify({ name: 'clair-offline', version, private: true, type: 'module' }),
     );
     const dependencies = await copyDependencies(root, stage, [
       '@aztec/bb.js',
@@ -155,10 +162,16 @@ export async function buildOffline({
       'snarkjs',
       'circom2',
       'zod',
+      'saxes',
     ]);
+    for (const path of assets) manifest.push({ path, ...(await digestFile(join(stage, path))) });
     await writeFile(
       join(stage, 'resources.clair'),
-      JSON.stringify({ format: 'clair-resources/1', resources: manifest }, null, 2),
+      JSON.stringify(
+        { format: 'clair-resources/2', programs: verificationPrograms, resources: manifest },
+        null,
+        2,
+      ),
     );
     console.log('Création de l’archive (' + dependencies + ' dépendances embarquées)…');
     const pending = join(output, 'logiciel.next.zip');
@@ -168,7 +181,9 @@ export async function buildOffline({
       windowsHide: true,
     });
     const info = {
-      format: 'clair-offline-release/1',
+      format: 'clair-offline-release/2',
+      version,
+      programs: verificationPrograms,
       platform: 'win32-x64',
       nodeVersion: process.versions.node,
       builtAt: new Date().toISOString(),

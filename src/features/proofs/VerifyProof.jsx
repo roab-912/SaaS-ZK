@@ -1,6 +1,14 @@
-import { getControl } from '../../../shared/control-catalog.mjs';
+import {
+  controlVerdict,
+  summarizePublicControl,
+  expectedContextSchema,
+  expectedContextFile,
+  unsupportedMessage,
+  unsupportedVersion,
+} from '../../../shared/verification-report.mjs';
+import { validateTrustSnapshot } from '../../../shared/trust-snapshot.mjs';
 import { flushSync } from 'react-dom';
-import { PublicVerificationReport } from './PublicVerificationReport.jsx';
+import { ControlSummary, PublicVerificationReport } from './PublicVerificationReport.jsx';
 import { CopyButton } from '../../components/CopyButton.jsx';
 import { OperationProgress } from '../../components/OperationProgress.jsx';
 import { date } from '../../lib/format.js';
@@ -24,75 +32,6 @@ import {
   publicValues,
 } from '../../../shared/circuit.mjs';
 
-function RoyaltyStatement({ circuit, manifest, fields, source, proved }) {
-  const value = (id) => fields.find((item) => item.id === id)?.value ?? 0;
-  const negative = value('royalty_negative');
-  const amount = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(
-    value('royalty_amount_cents') / 100,
-  );
-  const config = circuit.royalties;
-  return (
-    <section className="panel form-panel">
-      <h3>{proved ? 'Redevance prouvée' : 'Redevance annoncée · à vérifier'}</h3>
-      <Badge tone={proved && (config.sourceMode === 'declared' || source?.valid) ? 'green' : ''}>
-        {config.sourceMode === 'signed'
-          ? proved && source?.valid
-            ? 'Calcul et source vérifiés'
-            : 'Signature annoncée · à vérifier'
-          : 'Données déclarées · non certifiées'}
-      </Badge>
-      <div className="public-row">
-        <span>Montant calculé</span>
-        <strong>
-          {negative ? '−' : ''}
-          {amount}
-        </strong>
-      </div>
-      {negative && <p>Régularisation en faveur du licencié.</p>}
-      {manifest && (
-        <div className="public-row">
-          <span>Entreprise</span>
-          <strong>{manifest.companyId}</strong>
-        </div>
-      )}
-      <div className="public-row">
-        <span>Période</span>
-        <strong>
-          {displayDate(config.periodStart)} au {displayDate(config.periodEnd)}
-        </strong>
-      </div>
-      <div className="public-row">
-        <span>Produit demandé</span>
-        <strong>{config.productReference}</strong>
-      </div>
-      <div className="public-row">
-        <span>Taux contractuel</span>
-        <strong>{(config.rateBps / 100).toLocaleString('fr-FR')} %</strong>
-      </div>
-      <div className="public-row">
-        <span>Pièces et lignes prouvées</span>
-        <strong>
-          {value('document_count')} pièces · {value('line_count')} lignes
-        </strong>
-      </div>
-      <p className="help">
-        Contrat {config.contractId}, version {config.contractVersion} · demande {config.requestId},
-        révision {config.revision}.
-      </p>
-      {config.sourceMode === 'signed' && (
-        <p className="help">
-          {source
-            ? source.valid
-              ? `Signature vérifiée pour la source ${source.issuerName}. Expire le ${date(source.expiresAt)}.`
-              : source.reason
-            : `La source ${config.issuerId} doit être approuvée dans le registre du vérificateur.`}
-        </p>
-      )}
-      <p className="help">Les lignes de factures et leurs montants restent privés.</p>
-    </section>
-  );
-}
-
 export function Verify({ initial, notify }) {
   const [envelope, setEnvelope] = useState(initial),
     [loadedName, setLoadedName] = useState(() =>
@@ -101,6 +40,9 @@ export function Verify({ initial, notify }) {
     [busy, setBusy] = useState(false),
     [progress, setProgress] = useState(''),
     [status, setStatus] = useState(null),
+    [reference, setReference] = useState(null),
+    [referenceError, setReferenceError] = useState(''),
+    [verdict, setVerdict] = useState(null),
     [expected, setExpected] = useState(''),
     [sources, setSources] = useState([]),
     [verificationError, setVerificationError] = useState(''),
@@ -109,6 +51,8 @@ export function Verify({ initial, notify }) {
     [expectedRequestContext, setExpectedRequestContext] = useState('');
   const task = useRef(),
     input = useRef(),
+    referenceInput = useRef(),
+    resultPanel = useRef(),
     generation = useRef(0);
   useEffect(
     () => () => {
@@ -129,6 +73,10 @@ export function Verify({ initial, notify }) {
       window.removeEventListener('afterprint', after);
     };
   }, [status, envelope, checkedAt]);
+  useEffect(() => {
+    if (status && verdict && window.matchMedia?.('(max-width: 760px)').matches)
+      resultPanel.current?.scrollIntoView?.({ block: 'start' });
+  }, [status, verdict]);
   function printReport() {
     flushSync(() => setPrintVisible(true));
     try {
@@ -137,12 +85,35 @@ export function Verify({ initial, notify }) {
       setPrintVisible(false);
     }
   }
+  async function loadReference(file) {
+    const run = ++generation.current;
+    setStatus(null);
+    setReference(null);
+    setReferenceError('');
+    setExpectedRequestContext('');
+    if (!file) return;
+    setBusy(true);
+    try {
+      if (file.size > 1024) throw Error();
+      const value = expectedContextSchema.parse(JSON.parse(await file.text()));
+      if (run === generation.current) setReference({ name: file.name, value });
+    } catch {
+      if (run === generation.current)
+        setReferenceError(
+          'Référence invalide. Choisissez le fichier de demande reçu séparément ou retirez-le.',
+        );
+    } finally {
+      if (run === generation.current) setBusy(false);
+    }
+  }
   const load = async (file) => {
     if (!file) return;
     const run = ++generation.current;
     task.current?.cancel();
     setBusy(false);
     setStatus(null);
+    setReference(null);
+    setReferenceError('');
     setEnvelope(null);
     setLoadedName('');
     setExpectedRequestContext('');
@@ -152,19 +123,19 @@ export function Verify({ initial, notify }) {
       if (file.size > 300000) throw Error();
       const raw = JSON.parse(await file.text());
       if (run !== generation.current) return;
+      if (unsupportedVersion(raw)) throw Error(unsupportedMessage);
       validateCircuit(raw.circuit);
       setEnvelope(parseProof(raw));
       setLoadedName(file.name);
-    } catch {
+    } catch (error) {
       if (run !== generation.current) return;
       setStatus('invalid');
       const message =
-        'Fichier invalide : format, valeurs publiques ou résultat incohérents (300 Ko maximum).';
+        error.message === unsupportedMessage
+          ? unsupportedMessage
+          : 'Fichier invalide : format, valeurs publiques ou résultat incohérents (300 Ko maximum).';
       setVerificationError(message);
-      notify(
-        'Fichier invalide : format, valeurs publiques ou résultat incohérents (300 Ko maximum).',
-        true,
-      );
+      notify(message, true);
     }
   };
   const verify = async () => {
@@ -172,6 +143,7 @@ export function Verify({ initial, notify }) {
     setBusy(true);
     setStatus(null);
     setCheckedAt(null);
+    setVerdict(null);
     setSources([]);
     setVerificationError('');
     try {
@@ -188,10 +160,19 @@ export function Verify({ initial, notify }) {
       setProgress('Reconstruction du circuit public…');
       const compiled = await compileForEngine(envelope.circuit, envelope.engine);
       if (run !== generation.current) return;
-      const issuers =
-        envelope.circuit.vat ||
-        envelope.circuit.royalties?.sourceMode === 'signed' ||
-        signedInputs(envelope.circuit).length
+      let registry = null;
+      if (context?.source.mode === 'signed') {
+        try {
+          registry = await validateTrustSnapshot(await api('/verification-registry'));
+        } catch {
+          /* Still verify the calculation. No trusted source is available. */
+        }
+      }
+      const issuers = context
+        ? (registry?.issuers ?? [])
+        : envelope.circuit.vat ||
+            envelope.circuit.royalties?.sourceMode === 'signed' ||
+            signedInputs(envelope.circuit).length
           ? await api('/issuers')
           : undefined;
       if (run !== generation.current) return;
@@ -200,11 +181,31 @@ export function Verify({ initial, notify }) {
         setProgress,
       );
       const result = await task.current.promise;
+      const report = context
+        ? await controlVerdict(
+            envelope,
+            result,
+            registry,
+            reference?.value ??
+              (expectedRequestContext.trim()
+                ? expectedContextFile(expectedRequestContext.trim().toLowerCase())
+                : null),
+          )
+        : null;
       if (run === generation.current) {
-        setStatus(result.valid ? 'valid' : 'invalid');
+        setVerdict(report);
+        setStatus((report?.valid ?? result.valid) ? 'valid' : 'invalid');
         setCheckedAt(new Date().toISOString());
         setSources(result.sources ?? []);
-        if (result.proofValid && !result.valid)
+        if (report && !report.valid)
+          setVerificationError(
+            !report.proofValid
+              ? report.calculation
+              : report.context === 'different'
+                ? report.comparison
+                : report.provenance,
+          );
+        else if (result.proofValid && !result.valid)
           setVerificationError(
             'La preuve ZK est valide, mais la provenance signée n’est pas validée. Consultez les sources ci-dessous.',
           );
@@ -275,6 +276,40 @@ export function Verify({ initial, notify }) {
               }}
             />
           </div>
+          {context && (
+            <div>
+              <Button
+                variant="secondary"
+                disabled={busy}
+                onClick={() => referenceInput.current.click()}
+              >
+                {reference ? 'Changer la référence' : 'Ajouter la référence (facultatif)'}
+              </Button>
+              <input
+                ref={referenceInput}
+                hidden
+                type="file"
+                accept=".clair"
+                aria-label="Référence de la demande"
+                disabled={busy}
+                onChange={(event) => {
+                  loadReference(event.target.files[0]);
+                  event.target.value = '';
+                }}
+              />
+              <p className="help">
+                Pour comparer la preuve à votre demande, ajoutez la référence reçue séparément du
+                demandeur par un canal de confiance.
+              </p>
+              {reference && <p className="loaded-proof-name">{reference.name}</p>}
+              {referenceError && <p role="alert">{referenceError}</p>}
+              {(reference || referenceError) && (
+                <Button variant="secondary" disabled={busy} onClick={() => loadReference(null)}>
+                  Retirer la référence
+                </Button>
+              )}
+            </div>
+          )}
           <details className="journey-details">
             <summary>Vérifier une règle précise (avancé)</summary>
             <label>
@@ -293,7 +328,7 @@ export function Verify({ initial, notify }) {
               <label>
                 Empreinte de demande attendue <small>(facultatif)</small>
                 <input
-                  disabled={busy}
+                  disabled={busy || !!reference || !!referenceError}
                   placeholder="Empreinte communiquée dans la demande de contrôle"
                   value={expectedRequestContext}
                   onChange={(e) => {
@@ -304,20 +339,32 @@ export function Verify({ initial, notify }) {
               </label>
             )}
           </details>
-          <p className="help">
-            Comparez la règle et ses paramètres à votre demande. Le titre d’un circuit ne garantit
-            pas sa signification.
-          </p>
-          <Button variant="full" disabled={!envelope || busy} onClick={verify}>
+          {!context && (
+            <p className="help">
+              Comparez la règle et ses paramètres à votre demande. Le titre d’un circuit ne garantit
+              pas sa signification.
+            </p>
+          )}
+          <Button variant="full" disabled={!envelope || busy || !!referenceError} onClick={verify}>
             {busy ? <LoaderCircle size={18} className="spin" /> : <ShieldCheck size={18} />}Vérifier
             la preuve
           </Button>
           {busy && <OperationProgress message={progress} />}
           {status && (
-            <div className={'validation ' + (status === 'invalid' ? 'invalid' : '')} role="status">
+            <div
+              ref={resultPanel}
+              className={'validation ' + (status === 'invalid' ? 'invalid' : '')}
+              role="status"
+            >
               {status === 'valid' ? <ShieldCheck size={22} /> : <X size={22} />}
               <div>
-                <strong>{status === 'valid' ? 'Preuve valide' : 'Preuve invalide'}</strong>
+                <strong>
+                  {status === 'valid'
+                    ? 'Preuve valide'
+                    : verdict?.proofValid
+                      ? 'Résultat non validé pour ce contrôle'
+                      : 'Preuve invalide'}
+                </strong>
                 <p>
                   {status === 'valid'
                     ? context
@@ -350,157 +397,149 @@ export function Verify({ initial, notify }) {
           <h2>Ce que contient la preuve</h2>
           {envelope ? (
             <>
-              <Badge>
-                {envelope.circuit.vat
-                  ? 'Relevé de factures signé · TVA'
-                  : envelope.circuit.royalties?.sourceMode === 'signed'
-                    ? 'Lot signé · Redevances'
-                    : signedInputs(envelope.circuit).length
-                      ? envelope.privateAttestations?.length
-                        ? 'Signatures privées prouvées · Noir'
-                        : 'Attestations publiques jointes'
-                      : 'Données déclarées · Non certifiées'}
-              </Badge>
               {context ? (
-                <>
-                  <h3>{getControl(context.moduleId, context.moduleVersion).title}</h3>
-                  <p>
-                    Pour {context.partnerId} · dossier {context.requestId.slice(0, 8)} · révision{' '}
-                    {context.revision}
-                  </p>
-                  <p className="help">
-                    {status === 'valid' && expectedRequestContext.trim()
-                      ? 'La preuve correspond à la demande attendue.'
-                      : 'Pour comparer ce fichier à votre demande, renseignez son empreinte dans les options avancées.'}
-                  </p>
-                </>
+                <ControlSummary
+                  summary={summarizePublicControl(envelope)}
+                  verdict={status ? verdict : null}
+                />
               ) : (
-                <h3>{circuitName(envelope.circuit)}</h3>
+                <>
+                  <Badge>
+                    {envelope.circuit.vat
+                      ? 'Relevé de factures signé · TVA'
+                      : signedInputs(envelope.circuit).length
+                        ? envelope.privateAttestations?.length
+                          ? 'Signatures privées prouvées · Noir'
+                          : 'Attestations publiques jointes'
+                        : 'Données déclarées · Non certifiées'}
+                  </Badge>
+                  <h3>{circuitName(envelope.circuit)}</h3>
+                </>
               )}
               <details className="journey-details">
                 <summary>Détails du moteur de preuve</summary>
+                {context && (
+                  <>
+                    <p>
+                      Demande {context.requestId} · révision {context.revision}
+                    </p>
+                    <p>Valeurs publiques de la preuve</p>
+                    {fields.map((item) => (
+                      <div key={item.id} className="public-row">
+                        <span>{item.label}</span>
+                        <strong>
+                          {item.type === 'date' ? displayDate(item.value) : String(item.value)}
+                        </strong>
+                      </div>
+                    ))}
+                    {context.source.mode === 'signed' && (
+                      <>
+                        <p>Empreinte de la clé attendue</p>
+                        <code className="hash">{context.source.keyHash}</code>
+                        <p>
+                          Expiration de la signature ·{' '}
+                          {date((envelope.vatManifest ?? envelope.royaltyManifest)?.expiresAt)}
+                        </p>
+                      </>
+                    )}
+                  </>
+                )}
                 <p className="help">Moteur : {engineName(envelope.engine)}</p>
               </details>
-              <p>{envelope.circuit.description}</p>
               {!context && (
                 <>
+                  <p>{envelope.circuit.description}</p>
+
                   <div className="statement">{describe(envelope.circuit)}</div>
                   <h4>
                     {status === 'valid' ? 'Résultat prouvé' : 'Résultat annoncé — à vérifier'}
                   </h4>
                   <p>{outcome === null ? 'Indéterminé' : outcome ? 'Vrai' : 'Faux'}</p>
-                </>
-              )}
-              {envelope.circuit.vat && (
-                <VatStatement
-                  circuit={envelope.circuit}
-                  manifest={envelope.vatManifest}
-                  sales={fields.find((i) => i.id === 'sales_vat')?.value ?? 0}
-                  credits={fields.find((i) => i.id === 'credit_vat')?.value ?? 0}
-                  source={sources[0]}
-                  proved={status === 'valid'}
-                />
-              )}
-              {envelope.circuit.royalties && (
-                <RoyaltyStatement
-                  circuit={envelope.circuit}
-                  manifest={envelope.royaltyManifest}
-                  fields={fields}
-                  source={sources.find((item) => item.inputId === 'royalty_lot')}
-                  proved={status === 'valid'}
-                />
-              )}
-              <h4>Valeurs publiques</h4>
-              {fields.length ? (
-                fields.map((i) => (
-                  <div className="public-row" key={i.id}>
-                    <span>{i.label}</span>
-                    <strong>{i.type === 'date' ? displayDate(i.value) : String(i.value)}</strong>
-                  </div>
-                ))
-              ) : (
-                <p className="muted">
-                  Toutes les valeurs d’entrée sont privées. Le résultat, le circuit et la provenance
-                  éventuelle restent publics.
-                </p>
-              )}
-              {signedInputs(envelope.circuit).length > 0 && (
-                <>
-                  <h4>Provenance des données signées</h4>
-                  <p className="help">
-                    Les signatures des entrées privées sont vérifiées dans le circuit ZK sans
-                    révéler les valeurs. Les attestations publiques sont jointes à la preuve.
-                    L’approbation et les dates sont contrôlées à chaque vérification.
-                  </p>
-                  {signedInputs(envelope.circuit).map((input) => {
-                    const source = sources.find((s) => s.inputId === input.id);
-                    return (
-                      <div
-                        className={
-                          source && status === 'valid'
-                            ? 'validation'
-                            : source && !source.valid
-                              ? 'validation invalid'
-                              : 'notice spaced'
-                        }
-                        key={input.id}
-                      >
-                        <div>
-                          <strong>
-                            {input.label} · {source?.issuerName ?? input.attestation.issuerId}
-                          </strong>
-                          <p>
-                            {!source
-                              ? 'Provenance annoncée — à vérifier'
-                              : source.valid && status === 'valid'
-                                ? 'Origine vérifiée · Source approuvée'
-                                : source.reason}
-                          </p>
-                          <small>
-                            Champ signé : {input.attestation.claim}
-                            {input.visibility === 'private' ? ' · Valeur et signature privées' : ''}
-                          </small>
-                          <details className="journey-details">
-                            <summary>Identifiant de la clé (avancé)</summary>
-                            <span className="hash-with-copy">
-                              <code className="hash">{input.attestation.keyHash}</code>
-                              <CopyButton
-                                value={input.attestation.keyHash}
-                                label={'Copier l’empreinte de la source ' + input.label}
-                              />
-                            </span>
-                          </details>
-                          {source && (
-                            <p>Expiration : {new Date(source.expiresAt).toLocaleString('fr-FR')}</p>
-                          )}
-                        </div>
+                  {envelope.circuit.vat && (
+                    <VatStatement
+                      circuit={envelope.circuit}
+                      manifest={envelope.vatManifest}
+                      sales={fields.find((i) => i.id === 'sales_vat')?.value ?? 0}
+                      credits={fields.find((i) => i.id === 'credit_vat')?.value ?? 0}
+                      source={sources[0]}
+                      proved={status === 'valid'}
+                    />
+                  )}
+                  <h4>Valeurs publiques</h4>
+                  {fields.length ? (
+                    fields.map((i) => (
+                      <div className="public-row" key={i.id}>
+                        <span>{i.label}</span>
+                        <strong>
+                          {i.type === 'date' ? displayDate(i.value) : String(i.value)}
+                        </strong>
                       </div>
-                    );
-                  })}
-                </>
-              )}
-              {envelope.circuit.royalties?.sourceMode === 'signed' && (
-                <>
-                  <h4>Provenance du lot</h4>
-                  <div
-                    className={
-                      sources[0]?.valid && status === 'valid'
-                        ? 'validation'
-                        : sources[0] && !sources[0].valid
-                          ? 'validation invalid'
-                          : 'notice spaced'
-                    }
-                  >
-                    <strong>{sources[0]?.issuerName ?? envelope.royaltyManifest.issuerId}</strong>
-                    <p>
-                      {!sources[0]
-                        ? 'Signature et approbation à vérifier'
-                        : sources[0].valid && status === 'valid'
-                          ? 'Signature valide · source approuvée'
-                          : sources[0].reason}
+                    ))
+                  ) : (
+                    <p className="muted">
+                      Toutes les valeurs d’entrée sont privées. Le résultat, le circuit et la
+                      provenance éventuelle restent publics.
                     </p>
-                    <small>La signature couvre le lot complet sans révéler ses lignes.</small>
-                  </div>
+                  )}
+                  {signedInputs(envelope.circuit).length > 0 && (
+                    <>
+                      <h4>Provenance des données signées</h4>
+                      <p className="help">
+                        Les signatures des entrées privées sont vérifiées dans le circuit ZK sans
+                        révéler les valeurs. Les attestations publiques sont jointes à la preuve.
+                        L’approbation et les dates sont contrôlées à chaque vérification.
+                      </p>
+                      {signedInputs(envelope.circuit).map((input) => {
+                        const source = sources.find((s) => s.inputId === input.id);
+                        return (
+                          <div
+                            className={
+                              source && status === 'valid'
+                                ? 'validation'
+                                : source && !source.valid
+                                  ? 'validation invalid'
+                                  : 'notice spaced'
+                            }
+                            key={input.id}
+                          >
+                            <div>
+                              <strong>
+                                {input.label} · {source?.issuerName ?? input.attestation.issuerId}
+                              </strong>
+                              <p>
+                                {!source
+                                  ? 'Provenance annoncée — à vérifier'
+                                  : source.valid && status === 'valid'
+                                    ? 'Origine vérifiée · Source approuvée'
+                                    : source.reason}
+                              </p>
+                              <small>
+                                Champ signé : {input.attestation.claim}
+                                {input.visibility === 'private'
+                                  ? ' · Valeur et signature privées'
+                                  : ''}
+                              </small>
+                              <details className="journey-details">
+                                <summary>Identifiant de la clé (avancé)</summary>
+                                <span className="hash-with-copy">
+                                  <code className="hash">{input.attestation.keyHash}</code>
+                                  <CopyButton
+                                    value={input.attestation.keyHash}
+                                    label={'Copier l’empreinte de la source ' + input.label}
+                                  />
+                                </span>
+                              </details>
+                              {source && (
+                                <p>
+                                  Expiration : {new Date(source.expiresAt).toLocaleString('fr-FR')}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </>
+                  )}
                 </>
               )}
               <details className="journey-details">
@@ -529,6 +568,7 @@ export function Verify({ initial, notify }) {
           envelope={envelope}
           status={status}
           checkedAt={checkedAt}
+          verdict={verdict}
           sources={sources}
           error={verificationError}
         />

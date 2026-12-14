@@ -6,7 +6,12 @@ import { pathToFileURL, fileURLToPath } from 'node:url';
 import { spawn, fork } from 'node:child_process';
 import { checkResources } from './integrity.mjs';
 import { validateTrustSnapshot } from '../shared/trust-snapshot.mjs';
-export function runVerification(proof, snapshot) {
+import {
+  expectedContextSchema,
+  unsupportedVersion,
+  unsupportedMessage,
+} from '../shared/verification-report.mjs';
+export function runVerification(proof, snapshot, expected = null) {
   return new Promise((resolve, reject) => {
     // snarkjs uses its own Node worker threads and must start in a main thread.
     const worker = fork(fileURLToPath(new URL('./verify-worker.mjs', import.meta.url)), [], {
@@ -29,7 +34,7 @@ export function runVerification(proof, snapshot) {
     worker.once('message', (m) => (m.error ? finish(Error(m.error)) : finish(null, m.result)));
     worker.once('error', () => finish(Error('Le moteur local a échoué.')));
     worker.once('exit', () => finish(Error('Le moteur local a été interrompu.')));
-    worker.send({ proof, snapshot });
+    worker.send({ proof, snapshot, expected });
   });
 }
 export async function startOffline({
@@ -81,7 +86,10 @@ export async function startOffline({
       });
       return res.end(assets[name].replace('__TOKEN__', token));
     }
-    if (req.method !== 'POST' || req.url !== '/verify') return send(404, { error: 'Introuvable.' });
+    // Only the separate reference input may supply the expected context.
+    const wrapped = req.url === '/verify-with-context';
+    if (req.method !== 'POST' || (!wrapped && req.url !== '/verify'))
+      return send(404, { error: 'Introuvable.' });
     const supplied = String(req.headers['x-clair-local-token'] ?? '');
     if (
       !/^[a-f0-9]{64}$/.test(supplied) ||
@@ -98,14 +106,27 @@ export async function startOffline({
       let size = 0;
       for await (const chunk of req) {
         size += chunk.length;
-        if (size > 300000) {
+        if (size > 301024) {
           send(413, { error: 'Fichier trop volumineux (300 Ko maximum).' });
           return;
         }
         chunks.push(chunk);
       }
-      const proof = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-      send(200, await verify(proof, snapshot));
+      const input = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+      if (wrapped !== (input?.format === 'clair-check/1'))
+        return send(400, { error: 'Importez la preuve et sa référence séparément.' });
+      const proof = wrapped ? input.proof : input;
+      if ((!wrapped && size > 300000) || Buffer.byteLength(JSON.stringify(proof)) > 300000)
+        return send(413, { error: 'Fichier trop volumineux (300 Ko maximum).' });
+      if (unsupportedVersion(proof)) return send(400, { error: unsupportedMessage });
+      if (
+        wrapped &&
+        (!expectedContextSchema.safeParse(input.expected).success ||
+          Object.keys(input).length !== 3 ||
+          !(proof?.circuit?.vat ?? proof?.circuit?.royalties)?.requestContext)
+      )
+        return send(400, { error: 'Contexte attendu invalide ou incompatible avec ce fichier.' });
+      send(200, await verify(proof, snapshot, wrapped ? input.expected : null));
     } catch {
       if (!res.headersSent)
         send(400, {

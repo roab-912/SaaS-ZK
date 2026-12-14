@@ -282,6 +282,21 @@ export function ReceiptHistory({ request }) {
           ? 'Source signée et approuvée à la remise'
           : 'Données déclarées'}
       </p>
+      {request.currentSource && (
+        <p>
+          Au dernier chargement du dossier ·{' '}
+          {
+            {
+              approved: 'Clé toujours approuvée par l’organisation demandeuse',
+              revoked: 'Source révoquée dans le registre',
+              unknown: 'Source inconnue du registre',
+              withdrawn: 'Approbation retirée par l’organisation',
+              rotated: 'La clé de la source a changé',
+              expired: 'Signature expirée',
+            }[request.currentSource]
+          }
+        </p>
+      )}
       {request.state === 'awaitingVerification' && (
         <p>
           Vérification possible jusqu’au {new Date(delivery.verifyUntil).toLocaleString('fr-FR')}.
