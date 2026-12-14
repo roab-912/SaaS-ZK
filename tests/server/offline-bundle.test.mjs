@@ -15,8 +15,12 @@ test('portable release is unavailable if archive size does not match its metadat
     expect((await offlineRelease(f.dir)).available).toBe(false);
     await writeFile(join(f.dir, 'logiciel.zip'), 'corrupted');
     expect((await offlineRelease(f.dir)).available).toBe(false);
-    expect(OFFLINE_EXTRACTION).toContain("Expand-Archive -LiteralPath 'logiciel.zip'");
-    expect(OFFLINE_EXTRACTION).toContain('-ErrorAction Stop');
+    expect(OFFLINE_EXTRACTION).toContain("$ErrorActionPreference = 'Stop'");
+    expect(OFFLINE_EXTRACTION).toContain(
+      '[System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $stage)',
+    );
+    expect(OFFLINE_EXTRACTION).toContain("Rename-Item -LiteralPath $stage -NewName 'logiciel'");
+    expect(OFFLINE_EXTRACTION).not.toContain('Expand-Archive');
     expect(OFFLINE_LAUNCHER).toContain(OFFLINE_EXTRACTION);
     expect(OFFLINE_LAUNCHER).toContain('if not exist "logiciel\\node.exe" goto failed');
     expect(OFFLINE_LAUNCHER).toContain('.\\node.exe --import');

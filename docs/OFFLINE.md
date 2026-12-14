@@ -2,6 +2,8 @@
 
 ## Distribution 2.0
 
+Au premier lancement sous Windows, extraire le ZIP téléchargé dans un dossier neuf et lancer `demarrer.cmd`. Le lanceur décompresse le moteur avec la méthode .NET à deux arguments disponible sous Windows PowerShell et renomme le dossier temporaire après extraction complète. Il utilise le `node.exe` livré dans l’archive. Si l’extraction échoue, reprendre dans un nouveau dossier. Le test compare l’empreinte du moteur extrait à celle du moteur utilisé lors de la construction.
+
 La [recette consolidée](recette-2.0/README.md) fournit deux exemples fictifs, les références correspondantes, des reçus et le registre de démonstration daté. Un logiciel téléchargé depuis une autre instance peut légitimement déclarer la source inconnue. Ne pas approuver une clé de démonstration sur une instance cliente. Le test Windows travaille dans un registre isolé et génère de nouvelles preuves à chaque exécution.
 
 ## Partager une preuve de TVA ou de redevances

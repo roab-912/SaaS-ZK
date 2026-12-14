@@ -175,7 +175,7 @@ export async function buildOffline({
     );
     console.log('Création de l’archive (' + dependencies + ' dépendances embarquées)…');
     const pending = join(output, 'logiciel.next.zip');
-    // A synthetic "./" at the ZIP root is rejected by some Expand-Archive versions.
+    // Use top-level names directly, without a synthetic "./" entry at the ZIP root.
     const entries = (await readdir(stage)).sort();
     await promisify(execFile)(
       join(process.env.SystemRoot, 'System32', 'tar.exe'),

@@ -6,8 +6,18 @@ import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { resolve, join } from 'node:path';
-export const OFFLINE_EXTRACTION =
-  "Expand-Archive -LiteralPath 'logiciel.zip' -DestinationPath 'logiciel' -Force -ErrorAction Stop";
+// Windows PowerShell can inherit an Archive module built for PowerShell 7.
+// Use the two-argument .NET Framework API and publish only a complete folder.
+export const OFFLINE_EXTRACTION = [
+  "$ErrorActionPreference = 'Stop'",
+  'Add-Type -AssemblyName System.IO.Compression.FileSystem',
+  '$root = (Get-Location).ProviderPath',
+  "$zip = Join-Path $root 'logiciel.zip'",
+  "if (Test-Path -LiteralPath (Join-Path $root 'logiciel')) { throw 'Dossier logiciel deja present' }",
+  "$stage = Join-Path $root ('temp-' + [guid]::NewGuid().ToString('N'))",
+  '[System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $stage)',
+  "Rename-Item -LiteralPath $stage -NewName 'logiciel'",
+].join('; ');
 export const OFFLINE_LAUNCHER = [
   '@echo off',
   'setlocal',
@@ -26,7 +36,7 @@ export const OFFLINE_LAUNCHER = [
   'pause',
   'exit /b',
   ':failed',
-  'echo Extraction impossible. Decompressez logiciel.zip dans un dossier logiciel.',
+  'echo Extraction impossible. Extrayez le ZIP initial dans un nouveau dossier et relancez demarrer.cmd.',
   'popd',
   'pause',
   'exit /b 1',
