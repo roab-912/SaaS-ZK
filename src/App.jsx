@@ -56,7 +56,7 @@ const pageTitles = {
   account: 'Mon espace',
   organizations: 'Espaces organisation',
   received: 'Demandes reçues',
-  'royalty-authority': 'Préparer mon lot de redevances',
+  'royalty-authority': 'Répondre à la demande de redevances',
   invitation: 'Votre demande de contrôle',
   circuits: 'Mes circuits',
   editor: 'Éditeur de circuit',
@@ -659,6 +659,7 @@ export function App() {
                   requestId={new URLSearchParams(location.search).get('request') ?? ''}
                   onBack={() => nav('received')}
                   onManageSources={() => nav('issuers')}
+                  onVerify={openVerify}
                 />
               )}
               {page === 'invitation' && (

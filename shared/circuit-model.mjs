@@ -1,4 +1,6 @@
 import { validateCircuit, isDate } from './circuit-schema.mjs';
+import { canonical } from './canonical.mjs';
+export { canonical } from './canonical.mjs';
 export const ops = {
   eq: 'Égal à',
   ne: 'Différent de',
@@ -16,19 +18,6 @@ export const ops = {
   div: 'Division entière',
   mod: 'Reste de division',
 };
-export function canonical(value) {
-  if (Array.isArray(value)) return '[' + value.map(canonical).join(',') + ']';
-  if (value && typeof value === 'object')
-    return (
-      '{' +
-      Object.keys(value)
-        .sort()
-        .map((k) => JSON.stringify(k) + ':' + canonical(value[k]))
-        .join(',') +
-      '}'
-    );
-  return JSON.stringify(value);
-}
 export async function circuitHash(c) {
   const bytes = await crypto.subtle.digest(
     'SHA-256',
@@ -62,6 +51,8 @@ export function validateInputs(raw, values) {
 export function describe(c, n = c.root) {
   if (c.vat)
     return 'TVA des ventes moins TVA des avoirs : toutes les pièces du relevé exhaustif signé sont dans la période et leurs taxes sont recalculées.';
+  if (c.royalties)
+    return 'Les ventes du produit, diminuées des avoirs de la période, sont multipliées par le taux du contrat. Le montant est arrondi une fois au centime.';
   if (n.kind === 'input') return c.inputs.find((i) => i.id === n.id)?.label || n.id;
   if (n.kind === 'constant')
     return n.type === 'boolean'

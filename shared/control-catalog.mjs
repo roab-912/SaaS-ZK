@@ -1,38 +1,10 @@
 import { z } from 'zod';
-import { canonical } from './circuit-model.mjs';
-import { policySchema } from './attestations.mjs';
 import { vatCircuit } from './vat.mjs';
 import { ROYALTY_LOT_FORMAT } from './royalties.mjs';
-
-const identifier = z
-  .string()
-  .min(1)
-  .max(128)
-  .refine((value) => value === value.trim());
-const sourcePolicy = z.discriminatedUnion('mode', [
-  z.strictObject({ mode: z.literal('declared') }),
-  z.strictObject({
-    mode: z.literal('signed'),
-    issuerId: policySchema.shape.issuerId,
-    keyHash: policySchema.shape.keyHash,
-    ownerId: identifier,
-    independentRequired: z.boolean(),
-  }),
-]);
-
-const context = z.strictObject({
-  requestId: identifier,
-  revision: z.number().int().positive(),
-  organizationId: identifier,
-  partnerId: identifier,
-  moduleId: identifier,
-  moduleVersion: z.number().int().positive(),
-  periodStart: z.iso.date(),
-  periodEnd: z.iso.date(),
-  dueDate: z.iso.date(),
-  source: sourcePolicy,
-  parameters: z.unknown(),
-});
+import { canonical } from './canonical.mjs';
+import { buildRoyaltyCircuit } from './royalties-circuit.mjs';
+import { controlContextSchema, identifier, hashControlContext } from './control-context.mjs';
+export { controlContextSchema } from './control-context.mjs';
 
 export const VAT_CONTROL = Object.freeze({
   id: 'vat',
@@ -81,6 +53,7 @@ const royaltiesV2 = Object.freeze({
   importGuide:
     'Importez vos factures UBL 2.1, avec la référence vendeur sur chaque ligne. Les fichiers sont vérifiés sur votre appareil.',
   privateFormat: ROYALTY_LOT_FORMAT,
+  requestCircuit: buildRoyaltyCircuit,
 });
 
 // Only application-owned definitions are registered. Files never supply modules or keys.
@@ -101,12 +74,10 @@ export function createControlCatalog(definitions) {
 export const getControl = createControlCatalog([VAT_CONTROL, royaltiesV1, royaltiesV2]);
 
 export async function controlContextHash(raw, lookup = getControl) {
-  const parsed = context.parse(raw);
+  const parsed = controlContextSchema.parse(raw);
   const definition = lookup(parsed.moduleId, parsed.moduleVersion);
   if (!definition.sourceModes.includes(parsed.source.mode)) throw Error('Origine non acceptée.');
   if (parsed.periodStart > parsed.periodEnd) throw Error('Période inversée.');
   parsed.parameters = definition.parameters.parse(parsed.parameters);
-  const input = canonical(['clair-control-context/1', parsed]);
-  const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
-  return Array.from(new Uint8Array(bytes), (b) => b.toString(16).padStart(2, '0')).join('');
+  return hashControlContext(parsed);
 }

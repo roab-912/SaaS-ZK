@@ -12,7 +12,9 @@ export function PublicVerificationReport({
   if (!envelope || !status || !checkedAt) return null;
   const fields = publicValues(envelope),
     outcome = proofResult(envelope),
-    valid = status === 'valid';
+    valid = status === 'valid',
+    royaltySource = sources.find((source) => source.inputId === 'royalty_lot'),
+    royaltyFields = Object.fromEntries(fields.map((field) => [field.id, field.value]));
   const manifest = envelope.vatManifest;
   return (
     <article className="verification-report" aria-label="Rapport public de vérification">
@@ -76,6 +78,37 @@ export function PublicVerificationReport({
             )}
           </p>
           <p>L’exhaustivité du relevé est une déclaration de l’autorité signataire.</p>
+        </>
+      )}
+      {envelope.circuit.royalties && (
+        <>
+          <h2>Redevances</h2>
+          {envelope.royaltyManifest && <p>Entreprise : {envelope.royaltyManifest.companyId}</p>}
+          <p>
+            Période : {displayDate(envelope.circuit.royalties.periodStart)} au{' '}
+            {displayDate(envelope.circuit.royalties.periodEnd)} · {royaltyFields.document_count}{' '}
+            pièces · {royaltyFields.line_count} lignes.
+          </p>
+          <p>
+            Montant calculé : {royaltyFields.royalty_negative ? '−' : ''}
+            {vatMoney(royaltyFields.royalty_amount_cents)}
+            {royaltyFields.royalty_negative ? ' · régularisation en faveur du licencié' : ''}
+          </p>
+          <p>
+            Contrat {envelope.circuit.royalties.contractId}, version{' '}
+            {envelope.circuit.royalties.contractVersion} · produit{' '}
+            {envelope.circuit.royalties.productReference} · taux{' '}
+            {(envelope.circuit.royalties.rateBps / 100).toLocaleString('fr-FR')} %.
+          </p>
+          {envelope.circuit.royalties.sourceMode === 'declared' ? (
+            <p>Provenance : déclaration du répondant, sans signature d’une source approuvée.</p>
+          ) : (
+            <p>
+              Provenance : {royaltySource?.issuerName ?? envelope.circuit.royalties.issuerId} ·{' '}
+              {royaltySource?.valid ? 'signature vérifiée' : 'signature non vérifiée'}.
+            </p>
+          )}
+          <p>Les lignes et montants des pièces restent privés.</p>
         </>
       )}
       <h2>Provenance</h2>

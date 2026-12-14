@@ -701,7 +701,7 @@ export function createRepository(db) {
       return all(
         `SELECT r.id,r.org_id,o.name AS organization,r.partner,r.module,r.version,r.state,
         r.period_start,r.period_end,r.due_date,r.required_documents,r.source_mode,r.issuer_id,r.parameters,
-        r.context_hash,r.recipient_company,r.recipient_org_id,
+        r.context_hash,r.revision,r.recipient_company,r.recipient_org_id,
         (SELECT id FROM control_invitations i WHERE i.request_id=r.id ORDER BY i.created_at DESC LIMIT 1) AS invitation_id
         FROM control_requests r JOIN organizations o ON o.id=r.org_id
         WHERE r.recipient_user_id=? ORDER BY r.due_date,r.created_by,r.id`,

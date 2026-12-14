@@ -10,8 +10,11 @@ import {
   privateDisclosures,
   bindPrivateDisclosures,
 } from './private-attestations.mjs';
+import { royaltyManifestSchema } from './royalties.mjs';
+import { royaltyCircuitConfigSchema } from './royalties-circuit.mjs';
 export const PRIVATE_SIGNED_PROOF_FORMAT = 'clair-proof/4';
 export const SIGNED_PROOF_FORMAT = 'clair-proof/3';
+export const ROYALTY_PROOF_FORMAT = 'clair-proof/royalty-1';
 export { ENGINE } from './engines.mjs';
 export const PROOF_FORMAT = 'clair-proof/1';
 export const RESULT_PROOF_FORMAT = 'clair-proof/2';
@@ -56,6 +59,20 @@ export const proofSchema = z.discriminatedUnion('format', [
       result: z.literal(true),
       publicData: readableSchema,
       vatManifest: vatManifestSchema,
+    })
+    .strict(),
+  z
+    .object({
+      ...base,
+      format: z.literal(ROYALTY_PROOF_FORMAT),
+      circuit: circuitSchema.extend({
+        version: z.literal(2),
+        royalties: royaltyCircuitConfigSchema,
+      }),
+      publicInputs: fields(12),
+      result: z.boolean(),
+      publicData: readableSchema,
+      royaltyManifest: royaltyManifestSchema.nullable(),
     })
     .strict(),
   z
@@ -115,7 +132,7 @@ export function publicValues(envelope) {
   if (
     !Array.isArray(envelope.publicInputs) ||
     envelope.publicInputs.length !==
-      fields.length + offset + privateSignedInputs(c).length * 2 + (c.vat ? 2 : 0) ||
+      fields.length + offset + privateSignedInputs(c).length * 2 + (c.vat || c.royalties ? 2 : 0) ||
     envelope.publicInputs.some((v) => typeof v !== 'string' || !/^0x[0-9a-fA-F]{1,64}$/.test(v))
   )
     throw Error('Paramètres publics incorrects.');
@@ -134,6 +151,46 @@ export function publicValues(envelope) {
       m.count > c.vat.capacity
     )
       throw Error('Le relevé signé ne correspond pas aux paramètres prouvés.');
+  }
+  if (c.royalties) {
+    const config = royaltyCircuitConfigSchema.parse(c.royalties);
+    const manifest = envelope.royaltyManifest;
+    const commitment = envelope.publicInputs.at(-2);
+    const companyHash = envelope.publicInputs.at(-1);
+    const signed = config.sourceMode === 'signed';
+    const documentCount = BigInt(envelope.publicInputs[4]);
+    const lineCount = BigInt(envelope.publicInputs[5]);
+    const amount = BigInt(envelope.publicInputs[7]);
+    const negative = BigInt(envelope.publicInputs[8]);
+    if (
+      envelope.publicInputs.length !== 12 ||
+      BigInt(envelope.publicInputs[2]) !== BigInt(config.periodStart.replaceAll('-', '')) ||
+      BigInt(envelope.publicInputs[3]) !== BigInt(config.periodEnd.replaceAll('-', '')) ||
+      documentCount > lineCount ||
+      lineCount > BigInt(config.capacity) ||
+      BigInt(envelope.publicInputs[6]) !== BigInt(config.rateBps) ||
+      BigInt(envelope.publicInputs[9]) !== BigInt(signed ? 1 : 0) ||
+      amount > 4294967295n ||
+      negative > 1n ||
+      (amount === 0n && negative === 1n) ||
+      BigInt(commitment) <= 0n ||
+      BigInt(companyHash) <= 0n ||
+      (signed && !manifest) ||
+      (!signed && manifest)
+    )
+      throw Error('Le contexte public ne correspond pas au circuit Redevances.');
+    if (
+      manifest &&
+      (manifest.issuerId !== config.issuerId ||
+        manifest.keyHash !== config.issuerKeyHash ||
+        BigInt(manifest.companyHash) !== BigInt(companyHash) ||
+        manifest.periodStart !== config.periodStart ||
+        manifest.periodEnd !== config.periodEnd ||
+        manifest.lineCount !== Number(envelope.publicInputs[5]) ||
+        manifest.documentCount !== Number(envelope.publicInputs[4]) ||
+        BigInt(manifest.commitment) !== BigInt(commitment))
+    )
+      throw Error('Le manifeste signé ne correspond pas au montant et au circuit prouvés.');
   }
   return fields.map((i, n) => {
     const v = BigInt(envelope.publicInputs[n + offset]);
@@ -173,13 +230,15 @@ export function parseProof(raw) {
   const publicSigned = signedInputs(envelope.circuit).filter((i) => i.visibility === 'public');
   const expected = envelope.circuit.vat
     ? VAT_PROOF_FORMAT
-    : privateInputs.length
-      ? PRIVATE_SIGNED_PROOF_FORMAT
-      : publicSigned.length
-        ? SIGNED_PROOF_FORMAT
-        : envelope.circuit.version === 2
-          ? RESULT_PROOF_FORMAT
-          : PROOF_FORMAT;
+    : envelope.circuit.royalties
+      ? ROYALTY_PROOF_FORMAT
+      : privateInputs.length
+        ? PRIVATE_SIGNED_PROOF_FORMAT
+        : publicSigned.length
+          ? SIGNED_PROOF_FORMAT
+          : envelope.circuit.version === 2
+            ? RESULT_PROOF_FORMAT
+            : PROOF_FORMAT;
   if (envelope.format !== expected)
     throw Error('Format de preuve incompatible avec les entrées signées.');
   if (publicSigned.length || privateInputs.length)
@@ -197,14 +256,17 @@ export function buildProofEnvelope(raw) {
     ...raw,
     format: raw.circuit.vat
       ? VAT_PROOF_FORMAT
-      : hasPrivate
-        ? PRIVATE_SIGNED_PROOF_FORMAT
-        : signedInputs(raw.circuit).length
-          ? SIGNED_PROOF_FORMAT
-          : raw.circuit.version === 2
-            ? RESULT_PROOF_FORMAT
-            : PROOF_FORMAT,
+      : raw.circuit.royalties
+        ? ROYALTY_PROOF_FORMAT
+        : hasPrivate
+          ? PRIVATE_SIGNED_PROOF_FORMAT
+          : signedInputs(raw.circuit).length
+            ? SIGNED_PROOF_FORMAT
+            : raw.circuit.version === 2
+              ? RESULT_PROOF_FORMAT
+              : PROOF_FORMAT,
   };
+  if (raw.circuit.royalties) envelope.royaltyManifest ??= null;
   if (hasPrivate) {
     envelope.privateAttestations = privateDisclosures(raw.circuit, raw.attestations ?? []);
     envelope.attestations = (raw.attestations ?? []).filter(

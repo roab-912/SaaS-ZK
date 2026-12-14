@@ -360,11 +360,11 @@ export function ReceivedRequests({ user, onAuthenticate, onPrepareRoyalty }) {
             request.state === 'inProgress' && (
               <div className="account-panel">
                 <p className="help">
-                  Importez vos factures UBL. Les lignes restent sur votre appareil ; vous pourrez
-                  préparer un lot déclaré ou signé selon la demande.
+                  Importez vos factures UBL puis suivez les étapes pour générer gratuitement votre
+                  réponse. Les lignes restent sur votre appareil.
                 </p>
                 <Button onClick={() => onPrepareRoyalty?.(request.id)}>
-                  Préparer mon lot de redevances
+                  Répondre à la demande
                 </Button>
               </div>
             )}

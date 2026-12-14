@@ -2,6 +2,7 @@ import { vatConfigSchema, validateVatCircuit } from './vat.mjs';
 import { z } from 'zod';
 import { ZK_ENGINES, assertEngineCapabilities } from './engines.mjs';
 import { policySchema } from './attestations.mjs';
+import { royaltyCircuitConfigSchema, validateRoyaltyCircuit } from './royalties-circuit.mjs';
 export const LIMITS = { inputs: 12, nodes: 64, depth: 10, list: 32 };
 const id = z.string().regex(/^[a-z][a-z0-9_]{0,23}$/);
 const scalar = z.union([z.number().int().min(0).max(4294967295), z.boolean()]);
@@ -70,6 +71,7 @@ export const circuitSchema = z
       .max(LIMITS.inputs),
     root: expr,
     vat: vatConfigSchema.optional(),
+    royalties: royaltyCircuitConfigSchema.optional(),
   })
   .strict();
 
@@ -92,7 +94,9 @@ export function validateCircuit(raw) {
   bound(raw?.root);
   const c = circuitSchema.parse(raw);
   assertEngineCapabilities(c);
+  if (c.vat && c.royalties) throw Error('Un circuit ne peut porter qu’un seul format privé.');
   if (c.vat) return validateVatCircuit(c);
+  if (c.royalties) return validateRoyaltyCircuit(c);
   if (new Set(c.inputs.map((i) => i.id)).size !== c.inputs.length)
     throw Error('Les identifiants des entrées doivent être uniques.');
   for (const input of c.inputs) {

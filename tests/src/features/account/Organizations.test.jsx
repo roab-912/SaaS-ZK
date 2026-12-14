@@ -75,3 +75,34 @@ test('a manager switches organization and prepares a draft using its enabled mod
     await screen.findByText('Brouillon enregistré. Aucun contrôle n’a été réservé.'),
   ).toBeVisible();
 });
+
+test('a payer can copy the request context hash to check a received royalty proof', async () => {
+  const contextHash = 'a'.repeat(64);
+  api.mockImplementation(async (path) => {
+    if (path === '/organizations') return [{ id: 'payer-org', name: 'Atelier Clair' }];
+    if (path === '/issuers') return [];
+    return {
+      periods: [],
+      role: 'manager',
+      sources: [],
+      members: [],
+      requests: [
+        {
+          id: 'request-1',
+          module: 'royalties',
+          version: 2,
+          partner: 'Maison Rive',
+          contact: 'partner@example.test',
+          state: 'awaitingVerification',
+          context_hash: contextHash,
+        },
+      ],
+    };
+  });
+  render(<Organizations user={{ admin: false }} />);
+  await userEvent.click(
+    await screen.findByText('Comparer une preuve à cette demande (facultatif)'),
+  );
+  expect(screen.getByText(contextHash)).toBeVisible();
+  expect(screen.getByRole('button', { name: 'Copier l’empreinte de cette demande' })).toBeVisible();
+});
