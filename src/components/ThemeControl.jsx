@@ -5,7 +5,7 @@ export function ThemeControl() {
   const { preference, theme, setPreference } = useTheme();
   const Icon = theme === 'dark' ? Moon : Sun;
   return (
-    <label className="theme-control">
+    <label className="theme-control" title="Apparence">
       <Icon size={17} aria-hidden="true" />
       <span className="sr-only">Apparence</span>
       <select

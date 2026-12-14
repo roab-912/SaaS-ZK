@@ -1,11 +1,12 @@
 import { test, expect } from '@playwright/test';
 import { waitForApiBudget } from './helpers/browser-budget.mjs';
 test.beforeEach(async ({ request }) => waitForApiBudget(request));
-test('personal space is reachable from both entry points, reloadable and useful without an account', async ({
+test('visitors can revisit personal space from the additional tools and reload it', async ({
   page,
 }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Ouvrir mon espace personnel' }).click();
+  await page.getByRole('button', { name: 'Plus', exact: true }).click();
+  await page.getByRole('link', { name: 'Espace personnel', exact: true }).click();
   await expect(page).toHaveURL('/espace-personnel');
   await expect(
     page.getByRole('heading', { name: 'Votre espace personnel', exact: true }),
@@ -16,6 +17,7 @@ test('personal space is reachable from both entry points, reloadable and useful 
   ).toBeVisible();
   await page.getByRole('button', { name: 'Vérifier une preuve sans compte' }).click();
   await expect(page.getByText('Déposez votre preuve ici')).toBeVisible();
+  await page.getByRole('button', { name: 'Plus', exact: true }).click();
   await page.getByRole('link', { name: 'Espace personnel', exact: true }).click();
   await page.locator('main').getByRole('button', { name: 'Se connecter', exact: true }).click();
   await expect(page).toHaveURL('/connexion');
@@ -62,9 +64,10 @@ test('account details, subscription rights, shortcuts and mobile layout use the 
   await expect(
     page.getByRole('heading', { name: 'Votre espace personnel', exact: true }),
   ).toBeVisible();
-  await expect(page.locator('.sidebar')).toBeHidden();
+  await expect(page.locator('#main-navigation')).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({ path: 'test-results/personal-space-mobile-dark.png', fullPage: true });
+  await page.getByRole('button', { name: 'Mon compte', exact: true }).click();
   await page.getByRole('button', { name: 'Se déconnecter', exact: true }).click();
   await expect(page).toHaveURL('/connexion');
   await page.goto('/espace-personnel');

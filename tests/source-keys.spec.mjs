@@ -39,7 +39,10 @@ test('an admin creates a source, downloads its keys and imports the private file
   await page.getByLabel('Adresse e-mail').fill('source-keys@example.test');
   await page.getByLabel('Mot de passe', { exact: true }).fill('long-password-123');
   await page.getByRole('button', { name: 'Créer mon compte' }).click();
+  await page.getByRole('button', { name: 'Mon compte', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Se déconnecter', exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await page.getByRole('button', { name: 'Plus', exact: true }).click();
   await page.getByRole('button', { name: 'Sources de confiance', exact: true }).click();
   await page.getByLabel('Identifiant', { exact: true }).fill('Generated Source');
   await page.getByLabel('Nom', { exact: true }).fill('Source générée');

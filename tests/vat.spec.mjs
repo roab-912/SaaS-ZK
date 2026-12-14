@@ -55,6 +55,7 @@ for (const scenario of [
       data: {},
     });
     await page.reload();
+    await page.getByRole('button', { name: 'Plus', exact: true }).click();
     await page.getByRole('button', { name: /^Mes circuits/ }).click();
     await page.getByRole('button', { name: 'Utiliser TVA collectée' }).click();
     await page.getByRole('button', { name: 'Importer mes factures XML' }).click();
@@ -95,7 +96,7 @@ for (const scenario of [
     let next, batch;
     if (scenario.id === 'de') {
       await page.setViewportSize({ width: 390, height: 844 });
-      await expect(page.locator('.sidebar')).not.toBeInViewport();
+      await expect(page.locator('#main-navigation')).not.toBeInViewport();
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
         390,
       );
@@ -123,6 +124,7 @@ for (const scenario of [
       for await (const c of await batchDownload.createReadStream()) batchText += c;
       batch = JSON.parse(batchText);
       expect(batch.invoices).toHaveLength(scenario.count);
+      await page.getByRole('button', { name: 'Plus', exact: true }).click();
       await page.getByRole('button', { name: /^Mes circuits/ }).click();
       await page.getByRole('button', { name: 'Utiliser TVA collectée' }).click();
       await page.getByText('J’ai déjà un lot signé', { exact: true }).click();

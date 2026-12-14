@@ -45,6 +45,7 @@ test('UBL import, official validation, certification and private VAT proof', asy
     data: {},
   });
   await page.reload();
+  await page.getByRole('button', { name: 'Plus', exact: true }).click();
   await page.getByRole('button', { name: /^Mes circuits/ }).click();
   await page.getByRole('button', { name: 'Utiliser TVA collectée' }).click();
   await page.getByRole('button', { name: 'Importer mes factures XML' }).click();
@@ -83,6 +84,7 @@ test('UBL import, official validation, certification and private VAT proof', asy
   expect(batch.documents).toHaveLength(count);
   expect(batch.documents[0].sha256).toBe(createHash('sha256').update(files[0].bytes).digest('hex'));
   expect(Buffer.from(batch.documents[0].content, 'base64')).toEqual(Buffer.from(files[0].bytes));
+  await page.getByRole('button', { name: 'Plus', exact: true }).click();
   await page.getByRole('button', { name: /^Mes circuits/ }).click();
   await page.getByRole('button', { name: 'Utiliser TVA collectée' }).click();
   await page.getByText('J’ai déjà un lot signé', { exact: true }).click();
@@ -168,6 +170,7 @@ test('UBL errors are explicit and the authority form fits a mobile screen', asyn
     }),
   );
   await page.goto('/');
+  await page.getByRole('button', { name: 'Plus', exact: true }).click();
   await page.getByRole('button', { name: 'Sources de confiance', exact: true }).click();
   await page.getByRole('button', { name: 'Certifier des factures', exact: true }).click();
   await page.getByLabel('Début de période', { exact: true }).fill('01/09/2026');
@@ -200,7 +203,7 @@ test('UBL errors are explicit and the authority form fits a mobile screen', asyn
   );
   await expect(page.getByText('2 factures et avoirs prêts', { exact: true })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.locator('.sidebar')).not.toBeInViewport();
+  await expect(page.locator('#main-navigation')).not.toBeInViewport();
   await expect(
     page.getByRole('heading', { name: 'Certifier un relevé de factures' }),
   ).toBeVisible();

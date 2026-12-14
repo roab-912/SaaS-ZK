@@ -15,7 +15,7 @@ export function CircuitCatalog({ onRequest, onChoose, pending, query = '' }) {
   return (
     <section aria-label="Circuits prêts à utiliser" className="circuit-catalog">
       {onRequest && !query && (
-        <div className="panel">
+        <div className="panel catalog-controls">
           <h2>Contrôles financés par une organisation</h2>
           <p>
             Le partenaire répond gratuitement. Ces contrôles ne prennent aucune place dans votre

@@ -8,6 +8,7 @@ test('understanding and FAQ are distinct public pages with an illustrative local
   page,
 }) => {
   await page.goto('/');
+  await page.getByRole('button', { name: 'Plus', exact: true }).click();
   await page.getByRole('button', { name: /Comprendre le zero knowledge/ }).click();
   await expect(page).toHaveURL('/comprendre');
   await expect(
@@ -45,6 +46,7 @@ test('understanding and FAQ are distinct public pages with an illustrative local
     .click();
   await page.reload();
   await expect(page.getByRole('figure')).toBeVisible();
+  await page.getByRole('button', { name: 'Plus', exact: true }).click();
   await page.getByRole('button', { name: 'FAQ', exact: true }).click();
   await page.goBack();
   await expect(page).toHaveURL('/comprendre');

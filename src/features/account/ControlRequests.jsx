@@ -54,7 +54,7 @@ function CompanyChoice({ organizations, value, onChange, company, onCompanyChang
 
 function InvitationSummary({ request }) {
   return (
-    <section className="panel" aria-label="Détail de la demande">
+    <section className="panel request-detail" aria-label="Détail de la demande">
       <p className="eyebrow">RÉPONSE GRATUITE</p>
       <h2>{request.question}</h2>
       <p>
@@ -400,10 +400,14 @@ export function ReceivedRequests({ user, onAuthenticate, onOpenRequest }) {
         </section>
       )}
       {error && <p role="alert">{error}</p>}
-      {user && requests.length === 0 && <p role="status">Aucune demande reçue pour le moment.</p>}
+      {user && requests.length === 0 && (
+        <p role="status" className="panel inbox-empty">
+          Aucune demande reçue pour le moment.
+        </p>
+      )}
       {requests.map((request) => (
         <section
-          className="panel"
+          className="panel received-card"
           key={request.id}
           aria-label={'Demande de ' + request.organization}
         >

@@ -15,6 +15,7 @@ test('dedicated auth pages, Essential trial quotas and logout work together', as
     data: {},
   });
   await page.reload();
+  await page.getByRole('button', { name: 'Mon compte', exact: true }).click();
   await page.getByRole('button', { name: 'Mon abonnement', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Votre abonnement' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Clair Pro', exact: true })).toBeVisible();
@@ -36,6 +37,7 @@ test('dedicated auth pages, Essential trial quotas and logout work together', as
   expect(refused.status()).toBe(409);
   expect((await refused.json()).error).toContain('Limite de circuits');
   await page.reload();
+  await page.getByRole('button', { name: 'Mon compte', exact: true }).click();
   await page.getByRole('button', { name: 'Mon abonnement', exact: true }).click();
   await expect(page.getByText('10 / 10', { exact: true })).toBeVisible();
   await expect(
@@ -43,6 +45,7 @@ test('dedicated auth pages, Essential trial quotas and logout work together', as
   ).toBeDisabled();
   await expect(page.getByText('Tarif à configurer').first()).toBeVisible();
   await page.screenshot({ path: 'test-results/saas-billing.png', fullPage: true });
+  await page.getByRole('button', { name: 'Mon compte', exact: true }).click();
   await page.getByRole('button', { name: 'Se déconnecter', exact: true }).click();
   await expect(page).toHaveURL('/connexion');
   await page.getByLabel('Adresse e-mail').fill('saas-quota@example.test');
@@ -51,6 +54,7 @@ test('dedicated auth pages, Essential trial quotas and logout work together', as
   await expect(page.getByLabel('Consommation de votre abonnement')).toContainText(
     'Clair Essentiel',
   );
+  await page.getByRole('button', { name: 'Plus', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Administration', exact: true })).toHaveCount(0);
   expect((await page.request.get('/api/admin/dashboard')).status()).toBe(403);
 });

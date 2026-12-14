@@ -2,7 +2,7 @@
 
 **Vérifiez un montant sans recevoir les factures de votre partenaire.** Clair permet à une organisation de demander un contrôle de redevances ou de TVA facturée. Le partenaire répond avec un compte gratuit. Son navigateur calcule la preuve et lui montre ce qu’il va partager.
 
-[![Voir la démonstration de Clair en 2 min 48. Du contrôle à la preuve, 300 € de redevances et 19,10 € de TVA facturée.](videos/2026-12-14/clair-2.0.png)](videos/2026-12-14/clair-2.0.mp4?raw=true)
+[![Voir la démonstration de Clair en 2 min 50. Du contrôle à la preuve, 300 € de redevances et 19,10 € de TVA facturée.](videos/2026-12-14/clair-2.0.png)](videos/2026-12-14/clair-2.0.mp4?raw=true)
 
 [Voir la vidéo MP4](videos/2026-12-14/clair-2.0.mp4?raw=true) · [Rejouer les étapes](docs/DEMO-CLAIR.md) · [Examiner les preuves et les reçus](docs/recette-2.0/README.md)
 
@@ -12,10 +12,10 @@ La vidéo suit trois personnes dans l’application. Les données sont fictives,
 | ------ | ------------------------------------------------------------------------------------------------------------------------------ |
 | 00:04  | Le demandeur invite un partenaire pour contrôler les redevances d’un produit à 3 %.                                            |
 | 00:29  | Le partenaire charge ses ventes, calcule **300,00 €** et transmet sa réponse gratuitement.                                     |
-| 00:52  | Le demandeur vérifie le résultat, accepte le montant et exporte la preuve.                                                     |
+| 00:51  | Le demandeur vérifie le résultat, accepte le montant et exporte la preuve.                                                     |
 | 01:10  | Un tiers sans compte vérifie la preuve et la compare à la référence de la demande.                                             |
-| 01:23  | Le demandeur exige une source signée pour la TVA. La facture et l’avoir donnent **19,10 €**.                                   |
-| 02:17  | Après deux vérifications, il reste deux contrôles sur quatre. L’administrateur consulte les forfaits annuels dans Stripe test. |
+| 01:22  | Le demandeur exige une source signée pour la TVA. La facture et l’avoir donnent **19,10 €**.                                   |
+| 02:19  | Après deux vérifications, il reste deux contrôles sur quatre. L’administrateur consulte les forfaits annuels dans Stripe test. |
 
 ## Qui paie le contrôle ?
 

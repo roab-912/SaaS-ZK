@@ -13,9 +13,11 @@ test('workspace navigation survives a reload and identifies the current page', a
   );
   const view = render(<App />);
   await screen.findByRole('heading', { name: 'Prouvez l’essentiel. Gardez le reste privé.' });
+  await userEvent.click(screen.getByRole('button', { name: 'Plus', exact: true }));
   await userEvent.click(screen.getByRole('button', { name: 'Mes preuves', exact: true }));
   expect(location.search).toBe('?view=proofs');
   expect(document.title).toBe('Mes preuves · Clair');
+  await userEvent.click(screen.getByRole('button', { name: 'Plus', exact: true }));
   expect(screen.getByRole('button', { name: 'Mes preuves', exact: true })).toHaveAttribute(
     'aria-current',
     'page',
@@ -79,8 +81,10 @@ test('inactive subscribers keep archives but are sent to billing before creation
   await userEvent.click(screen.getByRole('button', { name: 'Tous les circuits', exact: true }));
   await userEvent.click(screen.getByRole('button', { name: 'Circuit personnalisé', exact: true }));
   expect(screen.getByRole('heading', { name: 'Votre abonnement' })).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Plus', exact: true }));
   await userEvent.click(screen.getByRole('button', { name: 'Mes preuves', exact: true }));
   expect(screen.getByText('Vos preuves vous attendront ici.')).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Mon compte', exact: true }));
   await userEvent.click(screen.getByRole('button', { name: 'Se déconnecter' }));
   expect(api).toHaveBeenCalledWith('/auth/logout', {});
   expect(window.location.pathname).toBe('/connexion');
@@ -93,6 +97,7 @@ test('attestation emission is accessible without a paid account or proof creatio
   );
   render(<App />);
   await screen.findByRole('heading', { name: 'Prouvez l’essentiel. Gardez le reste privé.' });
+  await userEvent.click(screen.getByRole('button', { name: 'Plus', exact: true }));
   await userEvent.click(screen.getByRole('button', { name: 'Sources de confiance', exact: true }));
   await userEvent.click(screen.getByRole('button', { name: 'Créer une attestation', exact: true }));
   expect(
@@ -138,6 +143,7 @@ test('browsing ready models opens data entry without saving and custom creation 
   expect(screen.getByLabelText('Revenus mensuels', { exact: true })).toHaveValue(null);
   expect(screen.getByLabelText('Seuil mensuel en euros', { exact: true })).toHaveValue(2000);
   await userEvent.type(screen.getByLabelText('Revenus mensuels', { exact: true }), '87654');
+  await userEvent.click(screen.getByRole('button', { name: 'Plus', exact: true }));
   await userEvent.click(screen.getByRole('button', { name: /^Mes circuits/ }));
   await userEvent.click(
     screen.getByRole('button', { name: 'Utiliser Revenu supérieur à un seuil' }),
@@ -146,6 +152,7 @@ test('browsing ready models opens data entry without saving and custom creation 
   expect(screen.getByLabelText('Revenus mensuels', { exact: true })).toHaveValue(null);
   expect(api.mock.calls.filter(([path, body]) => path === '/circuits' && body)).toHaveLength(0);
   expect(JSON.stringify(api.mock.calls)).not.toContain('87654');
+  await userEvent.click(screen.getByRole('button', { name: 'Plus', exact: true }));
   await userEvent.click(screen.getByRole('button', { name: /^Mes circuits/ }));
   await userEvent.click(screen.getByRole('button', { name: 'Circuit personnalisé', exact: true }));
   expect(await screen.findByLabelText('Nom du circuit')).toHaveValue('Nouveau circuit');
@@ -209,7 +216,7 @@ test('returning from billing restores the requested workspace and clears its que
   ).toBeVisible();
 });
 
-test('personal space opens from its sidebar and breadcrumb and survives a direct visit', async () => {
+test('personal space opens from the account menu and can be revisited from the library', async () => {
   api.mockImplementation(async (path) =>
     path === '/session'
       ? { user: { id: 'personal-user', email: 'personal@example.test', active: false } }
@@ -217,12 +224,14 @@ test('personal space opens from its sidebar and breadcrumb and survives a direct
   );
   render(<App />);
   await screen.findByRole('heading', { name: 'Prouvez l’essentiel. Gardez le reste privé.' });
-  await userEvent.click(screen.getByRole('button', { name: 'Ouvrir mon espace personnel' }));
+  await userEvent.click(screen.getByRole('button', { name: 'Mon compte', exact: true }));
+  await userEvent.click(screen.getByRole('link', { name: 'Espace personnel', exact: true }));
   expect(await screen.findByRole('heading', { name: 'Votre espace personnel' })).toBeVisible();
   expect(location.pathname).toBe('/espace-personnel');
   expect(screen.getByText('personal@example.test')).toBeVisible();
   await userEvent.click(screen.getByRole('button', { name: 'Ouvrir mes preuves' }));
   expect(screen.getByRole('heading', { name: 'Mes preuves' })).toBeVisible();
+  await userEvent.click(screen.getByRole('button', { name: 'Mon compte', exact: true }));
   await userEvent.click(screen.getByRole('link', { name: 'Espace personnel', exact: true }));
   expect(screen.getByRole('heading', { name: 'Votre espace personnel' })).toBeVisible();
 });
@@ -239,6 +248,7 @@ test('FAQ and understanding have distinct public entry points', async () => {
   api.mockResolvedValue({ user: null });
   render(<App />);
   await screen.findByRole('heading', { name: 'Prouvez l’essentiel. Gardez le reste privé.' });
+  await userEvent.click(screen.getByRole('button', { name: 'Plus', exact: true }));
   await userEvent.click(screen.getByRole('button', { name: 'FAQ', exact: true }));
   expect(location.pathname).toBe('/faq');
   expect(screen.getByRole('heading', { name: 'Questions fréquentes' })).toBeVisible();
