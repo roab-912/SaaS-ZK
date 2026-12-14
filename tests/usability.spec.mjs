@@ -8,6 +8,9 @@ test('appearance follows the device, persists only its preference and supports k
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await page.goto('/');
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+  await expect(
+    page.getByRole('heading', { name: 'Prouvez l’essentiel. Gardez le reste privé.' }),
+  ).toBeVisible();
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Aller au contenu principal' })).toBeFocused();
   await page.keyboard.press('Enter');
@@ -20,6 +23,9 @@ test('appearance follows the device, persists only its preference and supports k
   await page.screenshot({ path: 'test-results/ux-dark-desktop.png', fullPage: true });
   await page.getByRole('button', { name: /Comprendre le zero knowledge/ }).click();
   await expect(page.getByRole('figure')).toBeVisible();
+  await expect(
+    page.getByRole('heading', { name: 'Comprendre le zero knowledge', exact: true }),
+  ).toBeFocused();
   await page.getByRole('button', { name: 'Consulter la FAQ' }).click();
   const question = page
     .locator('summary')

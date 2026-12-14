@@ -1,34 +1,9 @@
 import { z } from 'zod';
-import { currentControl, getControl } from '../../shared/control-catalog.mjs';
 import { fail, input } from '../errors.mjs';
 import { createLimit } from '../security.mjs';
 
 const text = z.string().trim().min(1).max(128);
 const email = z.email().max(254).toLowerCase();
-const moduleId = z.enum(['vat', 'royalties']);
-const terms = z
-  .strictObject({
-    quote: text,
-    starts: z.iso.date(),
-    ends: z.iso.date(),
-    units: z.int().min(1).max(1000000),
-    seats: z.int().min(1).max(1000000),
-    modules: z.array(moduleId).min(1).max(2),
-  })
-  .refine((p) => p.starts <= p.ends && new Set(p.modules).size === p.modules.length);
-const draft = z.strictObject({
-  module: moduleId,
-  version: z.int().positive().max(100).optional(),
-  partner: text,
-  contact: email,
-  periodStart: z.iso.date(),
-  periodEnd: z.iso.date(),
-  dueDate: z.iso.date(),
-  parameters: z.record(z.string(), z.unknown()),
-  sourceMode: z.enum(['declared', 'signed']),
-  issuer: text.optional(),
-  requiredDocuments: z.array(z.string().trim().min(1).max(300)).max(10),
-});
 const invitation = z.strictObject({
   id: z.string().regex(/^[a-f0-9]{32}$/),
   secret: z.string().regex(/^[a-f0-9]{64}$/),
@@ -46,6 +21,31 @@ export function registerOrganizationRoutes(
   app,
   { repo, sessions, audit, config, organizationBilling },
 ) {
+  const { ids, getControl, currentControl } = repo.controls;
+  const moduleId = z.enum(ids);
+  const terms = z
+    .strictObject({
+      quote: text,
+      starts: z.iso.date(),
+      ends: z.iso.date(),
+      units: z.int().min(1).max(1000000),
+      seats: z.int().min(1).max(1000000),
+      modules: z.array(moduleId).min(1).max(ids.length),
+    })
+    .refine((p) => p.starts <= p.ends && new Set(p.modules).size === p.modules.length);
+  const draft = z.strictObject({
+    module: moduleId,
+    version: z.int().positive().max(100).optional(),
+    partner: text,
+    contact: email,
+    periodStart: z.iso.date(),
+    periodEnd: z.iso.date(),
+    dueDate: z.iso.date(),
+    parameters: z.record(z.string(), z.unknown()),
+    sourceMode: z.enum(['declared', 'signed']),
+    issuer: text.optional(),
+    requiredDocuments: z.array(z.string().trim().min(1).max(300)).max(10),
+  });
   const root = '/api/organizations';
   app.post('/api/invitations/preview', createLimit(20, 15 * 60000), (req, res) => {
     const data = invitation.parse(req.body);
@@ -165,12 +165,12 @@ export function registerOrganizationRoutes(
   });
   app.post(root + '/:org/drafts', (req, res) => {
     const data = input(() => draft.extend({ previousRequest: text.optional() }).parse(req.body));
-    getControl(data.module, data.version ?? currentControl(data.module).version);
+    input(() => getControl(data.module, data.version ?? currentControl(data.module).version));
     res.status(201).json(repo.createControlDraft(req.params.org, req.user.id, data, Date.now()));
   });
   app.patch(root + '/:org/requests/:request/draft', (req, res) => {
     const data = input(() => draft.parse(req.body));
-    getControl(data.module, data.version ?? currentControl(data.module).version);
+    input(() => getControl(data.module, data.version ?? currentControl(data.module).version));
     res.json(
       repo.updateControlDraft(req.params.org, req.params.request, req.user.id, data, Date.now()),
     );

@@ -1,5 +1,13 @@
 # Architecture
 
+## Livraison 2.0
+
+Le registre assemblé par `createFundedRegistry` associe à chaque version la règle, ses paramètres, le constructeur du circuit, la correspondance avec la demande figée, la validation de la liaison et la projection du reçu. Le serveur repose sur cette définition pour toute la chaîne des contrôles financés. Seules TVA et Redevances sont enregistrées par défaut. Les définitions supplémentaires proviennent du code de l’application au démarrage. Aucun fichier client ne peut ajouter une règle de confiance.
+
+[Le test de pointage](../tests/funded-passage.test.mjs) injecte un module fictif sur un serveur isolé. Il conserve les routes de demande, d’invitation, de calcul, de remise et de vérification, le registre d’unités et le moteur Noir. Le couple temps-position est signé en une seule valeur privée pour interdire la combinaison de plusieurs événements. Les deux coordonnées fictives sur 10 bits et la minute de la journée sont encodées dans un entier. Le pseudonyme est l’UUID privé de l’attestation. Le champ signé lie le pointage à l’empreinte de la demande, le circuit est reconstruit à partir du contexte et de la clé convenue. Chaque intervalle inclut sa borne basse et exclut sa borne haute.
+
+Consulter les [mesures de la recette](recette-2.0/README.md) et la [procédure de migration et de reprise](recette-2.0/EXPLOITATION.md).
+
 Le MVP conserve ses écrans, classes CSS, routes HTTP et tables SQLite. Les enveloppes historiques clair-proof/1 restent compatibles ; clair-proof/2 ajoute un résultat public vrai ou faux et des valeurs publiques lisibles.
 
 ## Responsabilités

@@ -24,13 +24,14 @@ jobs:
       - run: npm run audit:dependencies
       - run: npm run lint
       - run: npm test
+      - run: npm run test:release
       - run: npm run build
       - run: npx playwright install --with-deps chromium
-      - run: npx playwright test --config playwright.built.config.mjs tests/security.spec.mjs tests/billing.spec.mjs tests/saas.spec.mjs tests/catalog.spec.mjs tests/organizations.spec.mjs tests/app.spec.mjs --grep-invert "full browser journey|mobile layout"
+      - run: npx playwright test --config playwright.built.config.mjs tests/security.spec.mjs tests/billing.spec.mjs tests/saas.spec.mjs tests/catalog.spec.mjs tests/organizations.spec.mjs tests/usability.spec.mjs tests/app.spec.mjs --grep-invert "full browser journey|mobile layout"
 
       - run: npx playwright test --config playwright.built.config.mjs tests/ubl.spec.mjs --grep "UBL errors"
   portable:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request' || github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
     runs-on: windows-latest
     timeout-minutes: 30
     steps:

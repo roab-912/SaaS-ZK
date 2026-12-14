@@ -1,5 +1,9 @@
 # Preuve de TVA collectée — prototype
 
+## Vérification financée 2.0
+
+La [recette sur deux organisations](recette-2.0/README.md) utilise le circuit financé TVA version 2, programme 3. Le fabricant répond avec un compte gratuit et un lot signé. Vérifier la période, le montant de TVA facturée après avoirs et l’identité de la source. Le résultat ne tient pas lieu de déclaration fiscale. Les programmes autonomes existants conservent leur format.
+
 ## TVA financée depuis la version 1.7
 
 L’organisation choisit **TVA facturée** et une source approuvée. Le partenaire accepte l’invitation puis importe la clôture UBL signée ou la prépare avec la source autorisée. Les détails du [parcours et des contrôles de concordance](PARCOURS-1.7.md) précisent les informations partagées.

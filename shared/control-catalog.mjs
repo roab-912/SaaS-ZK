@@ -1,8 +1,8 @@
 import { z } from 'zod';
-import { vatCircuit, buildFundedVatCircuit } from './vat.mjs';
+import { vatCircuit, buildFundedVatCircuit, validateVatBinding } from './vat.mjs';
 import { ROYALTY_LOT_FORMAT } from './royalties.mjs';
 import { canonical } from './canonical.mjs';
-import { buildRoyaltyCircuit } from './royalties-circuit.mjs';
+import { buildRoyaltyCircuit, validateRoyaltyCircuitBinding } from './royalties-circuit.mjs';
 import { controlContextSchema, identifier, hashControlContext } from './control-context.mjs';
 export { controlContextSchema } from './control-context.mjs';
 
@@ -28,6 +28,14 @@ export const VAT_CONTROL = Object.freeze({
   requestCircuit: null,
 });
 
+// The binding and receipt belong to the approved version, not to the submitted file.
+function bound(config, context, hash) {
+  return (
+    !!config &&
+    config.requestContextHash === hash &&
+    canonical(config.requestContext) === canonical(context)
+  );
+}
 const fundedVat = Object.freeze({
   ...VAT_CONTROL,
   version: 2,
@@ -35,6 +43,14 @@ const fundedVat = Object.freeze({
   importGuide:
     'Préparez le lot .clair signé par la source convenue ou vos factures et avoirs UBL à faire signer.',
   requestCircuit: buildFundedVatCircuit,
+  matchesRequest: (circuit, context, hash) => bound(circuit.vat, context, hash),
+  validateBinding: validateVatBinding,
+  receiptFields: ({ sales_vat, credit_vat, invoice_count }) => ({
+    salesCents: sales_vat,
+    creditCents: credit_vat,
+    invoiceCount: invoice_count,
+    amountCents: sales_vat - credit_vat,
+  }),
 });
 const royaltiesV1 = Object.freeze({
   id: 'royalties',
@@ -62,6 +78,11 @@ const royaltiesV2 = Object.freeze({
     'Importez vos factures UBL 2.1, avec la référence vendeur sur chaque ligne. Les fichiers sont vérifiés sur votre appareil.',
   privateFormat: ROYALTY_LOT_FORMAT,
   requestCircuit: buildRoyaltyCircuit,
+  matchesRequest: (circuit, context, hash) => bound(circuit.royalties, context, hash),
+  validateBinding: validateRoyaltyCircuitBinding,
+  receiptFields: ({ royalty_amount_cents, royalty_negative }) => ({
+    amountCents: royalty_amount_cents * (royalty_negative ? -1 : 1),
+  }),
 });
 
 // Only application-owned definitions are registered. Files never supply modules or keys.
@@ -80,12 +101,29 @@ export function createControlCatalog(definitions) {
 }
 
 export const fundedControls = Object.freeze([fundedVat, royaltiesV2]);
-export const getControl = createControlCatalog([VAT_CONTROL, royaltiesV1, ...fundedControls]);
-export function currentControl(id) {
-  const control = fundedControls.find((item) => item.id === id);
-  if (!control) throw Error('Contrôle inconnu.');
-  return control;
+// This registry is assembled in code at startup. No route accepts definitions.
+export function createFundedRegistry(additions = []) {
+  const active = [...fundedControls, ...additions];
+  const ids = active.map((c) => c.id);
+  if (new Set(ids).size !== ids.length) throw Error('Plusieurs versions actives du même contrôle.');
+  for (const definition of active) {
+    for (const method of ['requestCircuit', 'matchesRequest', 'validateBinding', 'receiptFields']) {
+      if (typeof definition[method] !== 'function')
+        throw Error('Définition de contrôle incomplète.');
+    }
+  }
+  return Object.freeze({
+    ids: Object.freeze(ids),
+    getControl: createControlCatalog([VAT_CONTROL, royaltiesV1, ...active]),
+    currentControl(id) {
+      const control = active.find((item) => item.id === id);
+      if (!control) throw Error('Contrôle inconnu.');
+      return control;
+    },
+  });
 }
+export const controlRegistry = createFundedRegistry();
+export const { currentControl, getControl } = controlRegistry;
 
 export async function controlContextHash(raw, lookup = getControl) {
   const parsed = controlContextSchema.parse(raw);

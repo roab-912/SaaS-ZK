@@ -1,5 +1,9 @@
 # Clair
 
+**Clair 2.0 pilot acceptance** covers invoiced VAT and royalties on a shared installation. The organization requesting a check pays once when its first verification succeeds. A partner can answer with a free account. [Reproduce the two-organization exercise](docs/recette-2.0/README.md) · [Install, back up and restore](docs/recette-2.0/EXPLOITATION.md)
+
+Run `npm run test:release` with the pinned Node version to generate fresh synthetic proofs, public receipts and timings in a new directory under `data/release-2.0/`. The exercise runs isolated local servers, uses demo billing and never contacts a payment provider.
+
 **Sharing a public result** is free. After verification, the requester can preview the result, download the proof and send a separate request reference through a trusted channel. A recipient can check the calculation, the source and the match with the original request in the browser or offline on Windows x64. [Public verification and trust limits](docs/OFFLINE.md)
 
 **Annual organization subscriptions** are available in Stripe test mode. Administrators review the annual price, tax, partner limit and included controls before confirming. Offers are disabled until configured. [Setup, payment flow and acceptance tests](docs/ABONNEMENTS-ORGANISATIONS.md)

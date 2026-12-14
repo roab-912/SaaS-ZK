@@ -1,5 +1,9 @@
 # Vérificateur portable hors ligne
 
+## Distribution 2.0
+
+La [recette consolidée](recette-2.0/README.md) fournit deux exemples fictifs, les références correspondantes, des reçus et le registre de démonstration daté. Un logiciel téléchargé depuis une autre instance peut légitimement déclarer la source inconnue. Ne pas approuver une clé de démonstration sur une instance cliente. Le test Windows travaille dans un registre isolé et génère de nouvelles preuves à chaque exécution.
+
 ## Partager une preuve de TVA ou de redevances
 
 1. Dans le dossier vérifié, ouvrez **Aperçu avant partage**. Vérifiez le partenaire, la période, le montant et les limites de la source. Une personne qui connaît le taux peut estimer les ventes à partir des redevances. La preuve expose aussi les identifiants de demande et d’organisation, le contrat et le produit pour les redevances et les sous-totaux pour la TVA.

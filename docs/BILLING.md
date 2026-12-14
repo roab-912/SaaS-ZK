@@ -1,5 +1,9 @@
 # Comptes personnels, abonnements et paiement
 
+## Demandes financées 2.0
+
+Une demande envoyée réserve une unité sur sa période. Le répondant garde son compte gratuit et reçoit un reçu de remise à zéro unité. La première vérification réussie dans le dossier transforme la réservation en un seul débit pour l’organisation demandeuse. Le même reçu est renvoyé en cas de répétition. Un débit d’unité est une écriture du registre interne. Il ne déclenche pas de paiement par carte à chaque fichier. Voir les [preuves de recette](recette-2.0/README.md) et les [conditions des offres annuelles de test](ABONNEMENTS-ORGANISATIONS.md).
+
 Un compte gratuit peut répondre aux demandes de contrôle financées, consulter ses archives et vérifier des preuves. La création, la génération et l’archivage dans l’espace personnel exigent un abonnement individuel actif ou un essai Stripe validé. La déconnexion efface l’espace affiché et redirige vers /connexion.
 
 Pour la facturation d’une personne morale, consulter le [guide des forfaits annuels](ABONNEMENTS-ORGANISATIONS.md). Le parcours ci-dessous concerne les abonnements individuels.

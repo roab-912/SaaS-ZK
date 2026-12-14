@@ -247,6 +247,37 @@ test('free supplier delivers 300 EUR and signed VAT, payer verifies once per req
     await payer.goto('/');
     await payer.getByRole('button', { name: /Redevances sur ventes/ }).click();
     const { lot } = await royaltyFixture();
+    // Observe the three clients without retaining raw requests, cookies or proof bytes.
+    const markers = [
+      'inv-1',
+      'cn-1',
+      'SKU-B',
+      'FR11111111111',
+      'Client de démonstration',
+      'DEMO-COMMANDE',
+      '<cbc:',
+      '<cac:',
+      vat.batch.blinding,
+      Buffer.from(vat.files[0].bytes).toString('base64').slice(0, 64),
+      '"netCents":',
+      '"witness":',
+      '"documentId":',
+      '"privateKey":',
+      '"lines":',
+      '"invoices":',
+      '"documents":',
+    ];
+    const disclosures = new Set();
+    for (const client of [payer, page, visitor]) {
+      client.on('request', (req) => {
+        const url = new URL(req.url());
+        const text = url.pathname + url.search + (req.postData() ?? '');
+        if (url.hostname === 'checkout.stripe.com' || url.hostname === 'api.stripe.com')
+          disclosures.add('Stripe');
+        for (const [index, marker] of markers.entries())
+          if (text.includes(marker)) disclosures.add(index);
+      });
+    }
     await payer.getByLabel('Entreprise partenaire (nom ou SIREN)').fill('Maison Rive');
     await payer.getByLabel('Adresse du contact invité').fill(contact);
     await payer.getByLabel('Début de la période').fill('2026-09-01');
@@ -417,6 +448,7 @@ test('free supplier delivers 300 EUR and signed VAT, payer verifies once per req
     await expect(payer.getByText('Preuve valide', { exact: true })).toBeVisible({ timeout: 60000 });
     await payer.goto('/?view=organizations');
     await expect(payer.getByText('2 disponibles · 0 réservé · 2 consommés')).toBeVisible();
+    expect([...disclosures]).toEqual([]);
   } finally {
     await payer.close();
     await visitor.close();
