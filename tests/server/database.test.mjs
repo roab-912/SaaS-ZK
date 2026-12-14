@@ -3,6 +3,76 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { openDatabase } from '../../server/database.mjs';
+import { createRepository } from '../../server/repository.mjs';
+
+test('upgrading a v6 pilot twice retains its frozen request, reservation and usable invitation', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'clair-v6-')),
+    path = join(dir, 'pilot.sqlite');
+  let db = openDatabase(path);
+  try {
+    const repo = createRepository(db),
+      now = Date.UTC(2026, 1, 1);
+    const owner = repo.createUser('payer@example.test', 'unused').id;
+    const guest = repo.createUser('guest@example.test', 'unused').id;
+    const org = repo.createOrganization('Pilote', owner).id;
+    const period = repo.grantPilot(
+      org,
+      {
+        quote: 'Q6',
+        starts: '2026-01-01',
+        ends: '2026-03-31',
+        modules: ['royalties'],
+        units: 2,
+        seats: 1,
+      },
+      owner,
+      now,
+    );
+    repo.activatePilot(org, period, owner, now);
+    const request = repo.createControlDraft(
+      org,
+      owner,
+      {
+        contact: 'guest@example.test',
+        partner: 'Maison',
+        module: 'royalties',
+        dueDate: '2026-04-15',
+      },
+      now,
+    ).id;
+    const { invitation, contextHash } = repo.sendControl(org, request, owner, now);
+    // Only the three new, empty tables differ from the v6 file in this temporary fixture.
+    db.exec(
+      'DROP TABLE organization_agreements; DROP TABLE organization_cycles; DROP TABLE organization_billing; PRAGMA user_version=6;',
+    );
+    for (let pass = 0; pass < 2; pass++) {
+      db.close();
+      db = openDatabase(path);
+      const upgraded = createRepository(db);
+      expect(db.prepare('PRAGMA foreign_key_check').all()).toEqual([]);
+      expect(
+        upgraded.previewInvitation(invitation.id, invitation.secret, guest, now),
+      ).toMatchObject({ requestId: request, contextHash });
+      expect(upgraded.organizationWorkspace(org, owner, now).periods).toMatchObject([
+        { id: period, reserved: 1, available: 1, annual: false },
+      ]);
+    }
+    expect(
+      createRepository(db).respondToInvitation(
+        invitation.id,
+        invitation.secret,
+        guest,
+        'accept',
+        undefined,
+        'Maison',
+        now,
+      ),
+    ).toMatchObject({ state: 'inProgress' });
+  } finally {
+    db.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
 test('idempotent schema preserves accounts and enforces foreign keys', () => {
   const dir = mkdtempSync(join(tmpdir(), 'clair-db-test-')),
     path = join(dir, 'nested', 'test.sqlite');
@@ -18,7 +88,7 @@ test('idempotent schema preserves accounts and enforces foreign keys', () => {
     db.close();
     db = openDatabase(path);
     expect(db.prepare('SELECT email FROM users WHERE id=?').get('a').email).toBe('a@test.fr');
-    expect(db.prepare('PRAGMA user_version').get().user_version).toBe(6);
+    expect(db.prepare('PRAGMA user_version').get().user_version).toBe(7);
   } finally {
     db.close();
     rmSync(dir, { recursive: true, force: true });
@@ -78,7 +148,7 @@ test('migration 5 adds invitation data to a v4 workspace without losing its draf
     `);
     db.close();
     db = openDatabase(path);
-    expect(db.prepare('PRAGMA user_version').get().user_version).toBe(6);
+    expect(db.prepare('PRAGMA user_version').get().user_version).toBe(7);
     expect(
       db
         .prepare('SELECT state,revision,period_start,context_hash FROM control_requests WHERE id=?')

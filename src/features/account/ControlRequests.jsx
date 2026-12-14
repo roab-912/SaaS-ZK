@@ -59,7 +59,7 @@ function InvitationSummary({ request }) {
       <h2>{request.question}</h2>
       <p>
         Demande financée par <strong>{request.organization}</strong>
-        {request.funding?.quote ? ` · devis ${request.funding.quote}` : ''}, pour{' '}
+        {request.funding?.quote ? ` · ${request.funding.quote}` : ''}, pour{' '}
         <strong>{request.partner}</strong>.
       </p>
       <p>
@@ -95,8 +95,8 @@ function InvitationSummary({ request }) {
         {request.module === 'royalties' &&
           request.parameters.rateBps > 0 &&
           'Le taux et le montant permettent d’estimer les ventes nettes du produit après arrondi. '}
-        Votre réponse est gratuite. Seule l’organisation qui a demandé le contrôle utilise sa
-        capacité pilote.
+        Votre réponse est gratuite. L’organisation qui a demandé le contrôle utilise une unité à sa
+        première vérification réussie.
       </p>
     </section>
   );

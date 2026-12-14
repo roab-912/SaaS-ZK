@@ -13,9 +13,12 @@ const events = new Set([
   'customer.subscription.deleted',
   'invoice.paid',
   'invoice.payment_failed',
+  'checkout.session.expired',
+  'customer.subscription.pending_update_applied',
+  'customer.subscription.pending_update_expired',
 ]);
 // Must be registered before the JSON parser: Stripe signs the exact raw bytes.
-export function registerBillingWebhook(app, { stripe, billing, config }) {
+export function registerBillingWebhook(app, { stripe, billing, config, organizationBilling }) {
   app.post(
     '/api/billing/webhook',
     express.raw({ type: 'application/json', limit: '1mb', inflate: false }),
@@ -34,7 +37,7 @@ export function registerBillingWebhook(app, { stripe, billing, config }) {
       if (events.has(event.type)) {
         const object = event.data.object,
           customer = typeof object.customer === 'string' ? object.customer : object.customer?.id;
-        if (customer) {
+        if (customer && !(await organizationBilling?.webhook(customer, event))) {
           if (event.type === 'checkout.session.completed') await billing.completeWebhook(object);
           await billing.syncCustomer(customer);
         }

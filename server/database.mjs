@@ -127,6 +127,26 @@ export function openDatabase(path) {
       CREATE INDEX IF NOT EXISTS reviews_by_request ON control_reviews(request_id,at);
       PRAGMA user_version=6;
     `);
+    // Keep the original reservation ledger. A Stripe cycle owns exactly one ledger period.
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS organization_billing (
+        org_id TEXT PRIMARY KEY REFERENCES organizations(id), customer TEXT UNIQUE,
+        account TEXT NOT NULL DEFAULT '{}', writer TEXT, locked_until INTEGER NOT NULL DEFAULT 0,
+        switched_at INTEGER, current_period TEXT,
+        FOREIGN KEY(org_id,current_period) REFERENCES pilot_periods(org_id,id)
+      );
+      CREATE TABLE IF NOT EXISTS organization_cycles (
+        period_id TEXT PRIMARY KEY REFERENCES pilot_periods(id), subscription TEXT NOT NULL,
+        starts_at INTEGER NOT NULL, ends_at INTEGER NOT NULL CHECK(ends_at>starts_at),
+        UNIQUE(subscription,starts_at)
+      );
+      CREATE TABLE IF NOT EXISTS organization_agreements (
+        token TEXT PRIMARY KEY, org_id TEXT NOT NULL REFERENCES organizations(id),
+        actor_id TEXT NOT NULL REFERENCES users(id), accepted_at INTEGER NOT NULL,
+        terms TEXT NOT NULL
+      );
+      PRAGMA user_version=7;
+    `);
     db.exec('COMMIT');
   } catch (error) {
     db.exec('ROLLBACK');

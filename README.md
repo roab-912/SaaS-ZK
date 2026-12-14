@@ -1,5 +1,7 @@
 # Clair
 
+**Annual organization subscriptions** are available in Stripe test mode. Administrators review the annual price, tax, partner limit and included controls before confirming. Offers are disabled until configured. [Setup, payment flow and acceptance tests](docs/ABONNEMENTS-ORGANISATIONS.md)
+
 Clair lets organizations request proof of invoiced VAT or contractual royalties. A partner can respond with a free account. The browser keeps invoices and signing keys local, and the requester spends one control on the first successful verification. Anyone can verify the public `.clair` file without an account. [Funded requests and pilot tests](docs/PARCOURS-1.7.md) · [Royalty pilot](docs/PILOTE-REDEVANCES.md)
 
 The VAT demonstration uses fictional documents and a fictional issuer with real P-256 signatures and Noir / UltraHonk proofs. It is a prototype for testing and carries no tax authority approval. [VAT scope](docs/TVA.md) · [Client brief](docs/demo-tva/FICHE-CLIENT.md)

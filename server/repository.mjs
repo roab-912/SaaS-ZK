@@ -35,13 +35,34 @@ export function createRepository(db) {
     );
   const member = (org, user) =>
     get('SELECT role FROM organization_members WHERE org_id=? AND user_id=?', org, user);
-  const currentPilot = (org, day) =>
-    get(
-      'SELECT * FROM pilot_periods WHERE org_id=? AND starts<=? AND ends>=? AND activated_at IS NOT NULL',
+  // Only new commitments use the effective entitlement. An invitation always
+  // references its original period, including after a renewal or cancellation.
+  const currentPeriod = (org, now) => {
+    const day = new Date(now).toISOString().slice(0, 10);
+    return get(
+      `SELECT p.*, c.starts_at FROM pilot_periods p
+       LEFT JOIN organization_cycles c ON c.period_id=p.id
+       LEFT JOIN organization_billing b ON b.org_id=p.org_id
+       LEFT JOIN organization_cycles latest ON latest.period_id=b.current_period
+       WHERE p.org_id=? AND p.activated_at IS NOT NULL AND (
+        ((b.switched_at IS NULL OR b.switched_at>?) AND c.period_id IS NULL AND p.starts<=? AND p.ends>=?)
+        OR (b.switched_at<=? AND c.starts_at<=? AND c.ends_at>? AND
+          (b.current_period=p.id OR (c.subscription=latest.subscription AND c.ends_at=latest.starts_at)))
+       )`,
       org,
+      now,
       day,
       day,
+      now,
+      now,
+      now,
     );
+  };
+  const checkServiceDates = (period, start, end, status) => {
+    // Annual access controls when the request is sent, including audits of a past quarter.
+    if (period.starts_at === null && (start < period.starts || end > period.ends))
+      throw fail(status, 'La période doit rester dans le pilote.');
+  };
   const reserved = "('invited','inProgress','awaitingVerification')";
   // A delivery replaces the inclusive UTC due date with an exact verification deadline.
   const deadline = "COALESCE(verify_until,unixepoch(due_date,'+1 day')*1000)";
@@ -156,20 +177,19 @@ export function createRepository(db) {
     }
     let period = row.period_id;
     if (event === 'sent') {
-      const today = new Date(now).toISOString().slice(0, 10);
-      const pilot = currentPilot(row.org_id, today);
+      const pilot = currentPeriod(row.org_id, now);
       if (!pilot || !JSON.parse(pilot.modules).includes(row.module))
-        throw fail(409, 'Droit pilote indisponible.');
+        throw fail(409, 'Droit de contrôle indisponible pour cette organisation.');
       if (
         (row.module === 'vat' || row.source_mode === 'signed') &&
         !sourceApproved(org, row.issuer_id)
       )
         throw fail(409, 'Source approuvée requise.');
-      if (row.period_start < pilot.starts || row.period_end > pilot.ends)
-        throw fail(409, 'La période doit rester dans le pilote.');
+      checkServiceDates(pilot, row.period_start, row.period_end, 409);
       const usage = pilotUsage(org, pilot.id, now);
       if (usage.reserved + usage.consumed >= pilot.units)
         throw fail(409, 'Capacité de contrôles épuisée.');
+      if (usage.partners > pilot.seats) throw fail(409, 'Capacité de partenaires épuisée.');
       if (
         usage.partners >= pilot.seats &&
         !get(
@@ -349,6 +369,114 @@ export function createRepository(db) {
   };
   return {
     membership: member,
+    hasOrganizationCustomer: (org) =>
+      !!get('SELECT 1 FROM organization_billing WHERE org_id=? AND customer IS NOT NULL', org),
+    organizationForCustomer: (customer) =>
+      get('SELECT org_id FROM organization_billing WHERE customer=?', customer)?.org_id,
+    lockOrganizationBilling(org, now) {
+      return atomic(() => {
+        const writer = id();
+        run('INSERT OR IGNORE INTO organization_billing(org_id) VALUES(?)', org);
+        const row = get(
+          `UPDATE organization_billing SET writer=?,locked_until=?
+          WHERE org_id=? AND locked_until<=? RETURNING customer,account`,
+          writer,
+          now + 180000,
+          org,
+          now,
+        );
+        if (!row)
+          throw fail(409, 'Une opération de facturation est en cours. Réessayez dans un instant.');
+        return { org, writer, customer: row.customer, account: JSON.parse(row.account) };
+      });
+    },
+    unlockOrganizationBilling({ org, writer }) {
+      run(
+        'UPDATE organization_billing SET writer=NULL,locked_until=0 WHERE org_id=? AND writer=?',
+        org,
+        writer,
+      );
+    },
+    persistOrganizationBilling({ org, writer, customer, account }, { agreement, cycle } = {}) {
+      return atomic(() => {
+        const updated = run(
+          `UPDATE organization_billing SET customer=?,account=? WHERE org_id=? AND writer=?`,
+          customer,
+          JSON.stringify(account),
+          org,
+          writer,
+        );
+        if (!updated.changes) throw fail(409, 'Facturation actualisée par une autre opération.');
+        if (agreement)
+          run(
+            `INSERT INTO organization_agreements(token,org_id,actor_id,accepted_at,terms) VALUES(?,?,?,?,?)`,
+            agreement.token,
+            org,
+            agreement.actor,
+            agreement.at,
+            JSON.stringify(agreement.terms),
+          );
+        if (cycle === undefined) return;
+        if (cycle === null) {
+          run('UPDATE organization_billing SET current_period=NULL WHERE org_id=?', org);
+          return;
+        }
+        const { subscription, start, end, offer, actor, at } = cycle;
+        const found = get(
+          `SELECT p.id,p.org_id FROM organization_cycles c JOIN pilot_periods p
+          ON p.id=c.period_id WHERE c.subscription=? AND c.starts_at=?`,
+          subscription,
+          start,
+        );
+        if (found && found.org_id !== org)
+          throw fail(409, 'Période incompatible avec cette organisation.');
+        const period = found?.id ?? id();
+        const day = (t) => new Date(t).toISOString().slice(0, 10);
+        const modules = JSON.stringify(offer.modules);
+        const quote = 'Forfait annuel · ' + period.slice(0, 8);
+        if (!found) {
+          run(
+            `INSERT INTO pilot_periods(id,org_id,quote,starts,ends,units,seats,modules,granted_by,granted_at,activated_by,activated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?)`,
+            period,
+            org,
+            quote,
+            day(start),
+            day(end - 1),
+            offer.units,
+            offer.seats,
+            modules,
+            actor,
+            at,
+            actor,
+            at,
+          );
+          run(
+            'INSERT INTO organization_cycles(period_id,subscription,starts_at,ends_at) VALUES(?,?,?,?)',
+            period,
+            subscription,
+            start,
+            end,
+          );
+        } else {
+          run(
+            'UPDATE pilot_periods SET ends=?,units=?,seats=?,modules=? WHERE id=?',
+            day(end - 1),
+            offer.units,
+            offer.seats,
+            modules,
+            period,
+          );
+          run('UPDATE organization_cycles SET ends_at=? WHERE period_id=?', end, period);
+        }
+        run(
+          'UPDATE organization_billing SET current_period=?,switched_at=COALESCE(switched_at,?) WHERE org_id=?',
+          period,
+          start,
+          org,
+        );
+      });
+    },
     prepareFunded(actor, envelope) {
       const now = Date.now();
       expireDueRequests(now);
@@ -501,6 +629,10 @@ export function createRepository(db) {
         )
           return previous.id;
         if (
+          get('SELECT 1 FROM organization_billing WHERE org_id=? AND switched_at IS NOT NULL', org)
+        )
+          throw fail(409, 'Cette organisation est passée au forfait annuel.');
+        if (
           previous ||
           get(
             'SELECT id FROM pilot_periods WHERE org_id=? AND ends>=? AND starts<=?',
@@ -530,7 +662,8 @@ export function createRepository(db) {
     activatePilot(org, period, actor, now) {
       const { changes } = run(
         `UPDATE pilot_periods SET activated_by=COALESCE(activated_by,?),activated_at=COALESCE(activated_at,?)
-        WHERE org_id=? AND id=? AND ends>=?`,
+        WHERE org_id=? AND id=? AND ends>=? AND NOT EXISTS
+          (SELECT 1 FROM organization_billing b WHERE b.org_id=pilot_periods.org_id AND b.switched_at IS NOT NULL)`,
         actor,
         now,
         org,
@@ -554,22 +687,33 @@ export function createRepository(db) {
       expireDueRequests(now);
       const role = member(org, user)?.role;
       if (!role) throw fail(404, 'Espace introuvable.');
+      const current = currentPeriod(org, now)?.id;
+      const annual = !!get(
+        'SELECT 1 FROM organization_billing WHERE org_id=? AND switched_at<=?',
+        org,
+        now,
+      );
       const periods = all(
-        'SELECT id,quote,starts,ends,units,seats,modules,activated_at FROM pilot_periods WHERE org_id=? ORDER BY starts DESC',
+        `SELECT p.id,quote,starts,ends,units,seats,modules,activated_at,c.starts_at,c.ends_at
+         FROM pilot_periods p LEFT JOIN organization_cycles c ON c.period_id=p.id
+         WHERE org_id=? ORDER BY starts DESC`,
         org,
       ).map((p) => {
         const usage = pilotUsage(org, p.id, now);
         return {
           ...p,
+          current: p.id === current,
+          annual: p.starts_at !== null,
           modules: JSON.parse(p.modules),
           ...usage,
-          available: p.units - usage.reserved - usage.consumed,
+          available: Math.max(0, p.units - usage.reserved - usage.consumed),
         };
       });
       return {
         id: org,
         role,
         periods,
+        annual,
         sources: all(
           `SELECT i.id,i.name FROM issuers i JOIN organization_sources s ON s.issuer_id=i.id AND s.jwk=i.jwk
           WHERE s.org_id=? AND i.approved=1 ORDER BY i.name`,
@@ -598,12 +742,11 @@ export function createRepository(db) {
     createControlDraft(org, user, data, now) {
       return atomic(() => {
         if (!member(org, user)) throw fail(404, 'Espace introuvable.');
-        const pilot = currentPilot(org, new Date(now).toISOString().slice(0, 10));
+        const pilot = currentPeriod(org, now);
         if (!pilot || !JSON.parse(pilot.modules).includes(data.module))
-          throw fail(409, 'Contrôle indisponible dans ce pilote.');
+          throw fail(409, 'Contrôle indisponible dans ce forfait.');
         const draft = normalizeDraft(org, data, now);
-        if (draft.periodStart < pilot.starts || draft.periodEnd > pilot.ends)
-          throw fail(400, 'La période doit rester dans le pilote.');
+        checkServiceDates(pilot, draft.periodStart, draft.periodEnd, 400);
         run(
           'INSERT INTO organization_partners VALUES(?,?) ON CONFLICT DO NOTHING',
           org,
@@ -664,12 +807,11 @@ export function createRepository(db) {
           (row.module !== data.module || row.version !== (data.version ?? row.version))
         )
           throw fail(409, 'Conservez le type de contrôle de la demande précédente.');
-        const pilot = currentPilot(org, new Date(now).toISOString().slice(0, 10));
+        const pilot = currentPeriod(org, now);
         if (!pilot || !JSON.parse(pilot.modules).includes(data.module))
-          throw fail(409, 'Contrôle indisponible dans ce pilote.');
+          throw fail(409, 'Contrôle indisponible dans ce forfait.');
         const draft = normalizeDraft(org, data, now);
-        if (draft.periodStart < pilot.starts || draft.periodEnd > pilot.ends)
-          throw fail(400, 'La période doit rester dans le pilote.');
+        checkServiceDates(pilot, draft.periodStart, draft.periodEnd, 400);
         run(
           'INSERT INTO organization_partners VALUES(?,?) ON CONFLICT DO NOTHING',
           org,

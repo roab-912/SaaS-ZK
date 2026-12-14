@@ -1,6 +1,8 @@
-# Comptes, abonnements et paiement
+# Comptes personnels, abonnements et paiement
 
-Un nouveau compte est inactif. Il peut consulter ses archives et vérifier des preuves ; la création de circuits, la génération et l’archivage de nouvelles preuves exigent un abonnement actif ou un essai Stripe validé. La déconnexion efface l’espace affiché et redirige vers /connexion.
+Un compte gratuit peut répondre aux demandes de contrôle financées, consulter ses archives et vérifier des preuves. La création, la génération et l’archivage dans l’espace personnel exigent un abonnement individuel actif ou un essai Stripe validé. La déconnexion efface l’espace affiché et redirige vers /connexion.
+
+Pour la facturation d’une personne morale, consulter le [guide des forfaits annuels](ABONNEMENTS-ORGANISATIONS.md). Le parcours ci-dessous concerne les abonnements individuels.
 
 ## Créer les deux offres dans Stripe
 

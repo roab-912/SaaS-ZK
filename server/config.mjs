@@ -1,3 +1,25 @@
+import { z } from 'zod';
+
+const annualOffers = z
+  .array(
+    z.strictObject({
+      name: z.string().trim().min(1).max(80),
+      price: z.string().regex(/^price_[a-zA-Z0-9_]+$/),
+      taxRate: z
+        .string()
+        .regex(/^txr_[a-zA-Z0-9_]+$/)
+        .nullable(),
+      seats: z.int().positive().max(1000000),
+      units: z.int().positive().max(1000000),
+      modules: z
+        .array(z.enum(['vat', 'royalties']))
+        .min(1)
+        .max(2)
+        .refine((m) => new Set(m).size === m.length),
+    }),
+  )
+  .max(12);
+
 export function loadConfig(overrides = {}, env = process.env) {
   const production = overrides.production ?? env.NODE_ENV === 'production';
   const port = Number(overrides.port ?? env.PORT ?? 3000);
@@ -52,6 +74,21 @@ export function loadConfig(overrides = {}, env = process.env) {
     throw Error('Configuration Stripe incomplète.');
   if (/^(sk|rk)_live_/.test(stripeKey) && env.ALLOW_LIVE_PAYMENTS !== 'true')
     throw Error('Paiement réel non autorisé.');
+  let organizationPlans;
+  try {
+    organizationPlans = annualOffers.parse(JSON.parse(env.STRIPE_ORGANIZATION_PLANS || '[]'));
+  } catch {
+    throw Error('STRIPE_ORGANIZATION_PLANS invalide.');
+  }
+  if (organizationPlans.length) {
+    if (mode !== 'stripe' || !/^(sk|rk)_test_/.test(stripeKey))
+      throw Error('Les forfaits organisation exigent Stripe en mode test.');
+    const prices = new Set(Object.values(stripePrices));
+    for (const offer of organizationPlans) {
+      if (prices.has(offer.price)) throw Error('Chaque forfait exige un prix Stripe distinct.');
+      prices.add(offer.price);
+    }
+  }
   return Object.freeze({
     production,
     port,
@@ -64,6 +101,7 @@ export function loadConfig(overrides = {}, env = process.env) {
     stripePublishableKey,
     stripePrice: stripePrices.essential,
     stripePrices: Object.freeze(stripePrices),
+    organizationPlans: Object.freeze(organizationPlans),
     stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET || '',
     adminIds: Object.freeze(
       (env.ADMIN_USER_IDS || '')

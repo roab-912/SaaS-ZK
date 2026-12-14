@@ -23,6 +23,109 @@ test('a free account creates and opens its isolated organization workspace', asy
   ).toBeVisible();
   await expect(page.getByText(/En attente d’un devis pilote/)).toBeVisible();
   await expect(page.getByText('Mon abonnement', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Forfait annuel et factures' }).click();
+  await expect(page.getByText(/tarifs annuels ne sont pas encore configurés/)).toBeVisible();
+});
+
+test('annual subscription on mobile previews tax and returns to the right organization without loading Stripe in the proof workspace', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const post = async (path, data) => {
+    const r = await page.request.post('/api/' + path, {
+      headers: { Origin: 'http://localhost:3001' },
+      data,
+    });
+    expect(r.ok()).toBe(true);
+    return r.json();
+  };
+  await post('auth/register', {
+    email: randomUUID() + '@example.test',
+    password: 'long-password-123',
+  });
+  await post('organizations', { name: 'Autre espace' });
+  const org = await post('organizations', { name: 'Studio Clair' });
+  const returnUrl = '/?view=organizations&org=' + org.id + '&payment=return';
+  const checkout = 'https://checkout.stripe.com/c/pay/cs_test_fixture';
+  const offer = {
+    price: 'price_test',
+    name: 'Atelier',
+    units: 3,
+    seats: 2,
+    modules: ['royalties', 'vat'],
+  };
+  const profile = {
+    name: org.name,
+    line1: '1 rue du Test',
+    postalCode: '75000',
+    city: 'Paris',
+    country: 'FR',
+    email: 'compta@example.test',
+  };
+  const calls = [];
+  let paid = false;
+  await page.route('**/api/organizations/' + org.id + '/billing**', async (route) => {
+    const path = new URL(route.request().url()).pathname.split('/').at(-1);
+    const body = route.request().postDataJSON();
+    calls.push(path);
+    const json = (data) => route.fulfill({ json: data, headers: { 'X-Clair-Protocol': '5' } });
+    if (path === 'preview') {
+      expect(body).toEqual({ price: offer.price });
+      return json({
+        token: 'single-use',
+        offer,
+        currency: 'eur',
+        annual: { total: 12000, tax: 2000 },
+        invoice: { due: 12000, tax: 2000 },
+        expires: Date.now() + 300000,
+      });
+    }
+    if (path === 'confirm') {
+      expect(body).toEqual({ token: 'single-use' });
+      return json({ checkout });
+    }
+    return json({
+      enabled: true,
+      profile,
+      plans: [offer],
+      canChoose: !paid,
+      subscription: paid
+        ? { status: 'active', active: true, offer, end: Date.now() + 8640000000 }
+        : null,
+      invoices: paid
+        ? [
+            {
+              number: 'T1',
+              at: Date.now(),
+              total: 12000,
+              currency: 'eur',
+              status: 'paid',
+              url: 'https://invoice.stripe.com/i/test',
+            },
+          ]
+        : [],
+    });
+  });
+  await page.route(checkout, async (route) => {
+    paid = true;
+    await route.fulfill({
+      status: 302,
+      headers: { location: 'http://localhost:3001' + returnUrl },
+    });
+  });
+  await page.goto('/?view=organizations');
+  await page.getByLabel('Organisation active').selectOption(org.id);
+  await page.getByRole('button', { name: 'Forfait annuel et factures' }).press('Enter');
+  await page.getByRole('button', { name: 'Voir le tarif · Atelier' }).click();
+  await expect(page.getByText('Dont taxes annuelles')).toBeVisible();
+  expect(calls).toEqual(['billing', 'preview']);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: 'test-results/annual-mobile.png', fullPage: true });
+  await page.getByRole('button', { name: 'Confirmer et ouvrir Stripe test' }).press('Enter');
+  await expect(page.getByRole('link', { name: 'Voir la facture' })).toBeVisible();
+  await expect(page.getByLabel('Organisation active')).toHaveValue(org.id);
+  expect(calls).toEqual(['billing', 'preview', 'confirm', 'billing']);
+  await expect(page.locator('script[src*="stripe.com"]')).toHaveCount(0);
 });
 
 test('an invited supplier creates a free account and opens the requested dossier directly', async ({
