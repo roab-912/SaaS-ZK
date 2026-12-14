@@ -268,6 +268,51 @@ export function InvitationLanding({ credential, user, onAuthenticate, onAccepted
   );
 }
 
+export function ReceiptHistory({ request }) {
+  const { delivery, report, reviews = [] } = request;
+  if (!delivery) return null;
+  return (
+    <>
+      <p>
+        Remise gratuite le {new Date(delivery.at).toLocaleString('fr-FR')} ·{' '}
+        {delivery.sourceMode === 'signed'
+          ? 'Source signée et approuvée à la remise'
+          : 'Données déclarées'}
+      </p>
+      {request.state === 'awaitingVerification' && (
+        <p>
+          Vérification possible jusqu’au {new Date(delivery.verifyUntil).toLocaleString('fr-FR')}.
+        </p>
+      )}
+      <details>
+        <summary>{report ? 'Consulter les deux reçus' : 'Consulter le reçu de remise'}</summary>
+        <p>Remise {delivery.id} · 0 contrôle consommé</p>
+        {report && (
+          <p>
+            Vérification {report.id} · le {new Date(report.at).toLocaleString('fr-FR')} · 1 contrôle
+            consommé
+          </p>
+        )}
+        <p>Empreinte de la preuve</p>
+        <code className="hash">{delivery.proofHash}</code>
+      </details>
+      {reviews.map((item, index) => (
+        <p key={index}>
+          <strong>
+            {
+              {
+                accept: 'Montant accepté',
+                clarify: 'Précision demandée',
+                reply: 'Réponse du partenaire',
+              }[item.action]
+            }
+          </strong>{' '}
+          · {new Date(item.at).toLocaleString('fr-FR')} {item.message}
+        </p>
+      ))}
+    </>
+  );
+}
 export function ReceivedRequests({ user, onAuthenticate, onPrepareRoyalty }) {
   const [requests, setRequests] = useState([]);
   const [organizations, setOrganizations] = useState([]);
@@ -352,7 +397,38 @@ export function ReceivedRequests({ user, onAuthenticate, onPrepareRoyalty }) {
             Du {date(request.period_start)} au {date(request.period_end)} · avant le{' '}
             {date(request.due_date)}.
           </p>
-          {request.required_documents.length > 0 && (
+          <ReceiptHistory request={request} />
+          {request.reviews?.at(-1)?.action === 'clarify' && (
+            <form
+              className="account-panel"
+              onSubmit={async (event) => {
+                event.preventDefault();
+                const message = new FormData(event.currentTarget).get('message');
+                setBusy(request.id);
+                setError('');
+                try {
+                  await api('/received-requests/' + request.id + '/reply', {
+                    revision: request.revision,
+                    message,
+                  });
+                  refresh((n) => n + 1);
+                } catch (cause) {
+                  setError(cause.message);
+                } finally {
+                  setBusy('');
+                }
+              }}
+            >
+              <label>
+                Précision à envoyer au demandeur, sans données privées
+                <textarea name="message" maxLength={500} required />
+              </label>
+              <Button type="submit" disabled={!!busy}>
+                Répondre gratuitement
+              </Button>
+            </form>
+          )}
+          {!request.delivery && request.required_documents.length > 0 && (
             <p>À préparer : {request.required_documents.join(' ')}</p>
           )}
           {request.module === 'royalties' &&

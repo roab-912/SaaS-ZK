@@ -18,7 +18,7 @@ test('idempotent schema preserves accounts and enforces foreign keys', () => {
     db.close();
     db = openDatabase(path);
     expect(db.prepare('SELECT email FROM users WHERE id=?').get('a').email).toBe('a@test.fr');
-    expect(db.prepare('PRAGMA user_version').get().user_version).toBe(5);
+    expect(db.prepare('PRAGMA user_version').get().user_version).toBe(6);
   } finally {
     db.close();
     rmSync(dir, { recursive: true, force: true });
@@ -78,7 +78,7 @@ test('migration 5 adds invitation data to a v4 workspace without losing its draf
     `);
     db.close();
     db = openDatabase(path);
-    expect(db.prepare('PRAGMA user_version').get().user_version).toBe(5);
+    expect(db.prepare('PRAGMA user_version').get().user_version).toBe(6);
     expect(
       db
         .prepare('SELECT state,revision,period_start,context_hash FROM control_requests WHERE id=?')

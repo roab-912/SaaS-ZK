@@ -3,6 +3,8 @@ import { api } from '../../lib/api.js';
 import { Button, PageHeading } from '../../components/ui.jsx';
 import { getControl } from '../../../shared/control-catalog.mjs';
 import { CopyButton } from '../../components/CopyButton.jsx';
+import { download } from '../../lib/files.js';
+import { ReceiptHistory } from './ControlRequests.jsx';
 
 const roles = { admin: 'Administrateur', manager: 'Gestionnaire' };
 const stateNames = {
@@ -68,10 +70,10 @@ function ControlDraftComposer({ period, issuers, initial, organizationName, onSa
   const [saved, setSaved] = useState('');
   const today = new Date().toISOString().slice(0, 10);
   const control = getControl(module, controlVersion);
-  const defaultStart = initial?.period_start >= today ? initial.period_start : today;
+  const defaultStart = initial?.period_start >= period.starts ? initial.period_start : today;
   const defaultEnd = initial?.period_end >= defaultStart ? initial.period_end : defaultStart;
   const defaultDue =
-    initial?.due_date >= defaultEnd
+    initial?.due_date >= defaultEnd && initial?.due_date >= today
       ? initial.due_date
       : new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
   const initialParameters = initial?.parameters
@@ -134,6 +136,7 @@ function ControlDraftComposer({ period, issuers, initial, organizationName, onSa
       <label>
         Quel contrôle souhaitez-vous demander ?
         <select
+          disabled={!!initial?.previous_request || !!(initial && initial.state !== 'draft')}
           value={module}
           onChange={(event) => {
             const next = event.target.value;
@@ -186,7 +189,7 @@ function ControlDraftComposer({ period, issuers, initial, organizationName, onSa
         </label>
         <label>
           Date limite de réponse
-          <input type="date" name="dueDate" min={defaultEnd} defaultValue={defaultDue} required />
+          <input type="date" name="dueDate" min={today} defaultValue={defaultDue} required />
         </label>
       </div>
       {module === 'royalties' && (
@@ -283,8 +286,98 @@ function ControlDraftComposer({ period, issuers, initial, organizationName, onSa
   );
 }
 
+function ManagerReview({ request, base, save }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const { report, revision, id } = request;
+  const path = '/requests/' + id;
+  async function act(action, message) {
+    setBusy(true);
+    setError('');
+    try {
+      if (action === 'proof') {
+        const proof = await api(base + path + '/proof', { revision });
+        download(proof, 'preuve-' + id.slice(0, 8) + '.clair', { compact: true });
+      } else if (action === 'verify') {
+        await save(path + '/verify', { revision, confirmUnits: 1 });
+      } else await save(path + '/review', { revision, action, message });
+    } catch (cause) {
+      setError(cause.message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <div className="account-panel">
+      <ReceiptHistory request={request} />
+      {request.state === 'awaitingVerification' && (
+        <>
+          <p>Un contrôle est réservé. Il sera décompté uniquement si la vérification réussit.</p>
+          <Button disabled={busy} onClick={() => act('verify')}>
+            {busy ? 'Vérification en cours…' : 'Vérifier le résultat · 1 contrôle'}
+          </Button>
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+      {report && (
+        <>
+          <h4>
+            {(report.amountCents / 100).toLocaleString('fr-FR', {
+              style: 'currency',
+              currency: 'EUR',
+            })}{' '}
+            · redevances
+          </h4>
+          <p>
+            {report.sourceMode === 'signed'
+              ? 'Calcul vérifié sur les données signées par ' + report.issuerId
+              : 'Calcul vérifié sur les données déclarées'}
+          </p>
+          {report.companyId && (
+            <p>
+              Vérifiez que l’entreprise signataire {report.companyId} correspond au partenaire{' '}
+              {request.partner}.
+            </p>
+          )}
+          <p>Relecture gratuite. Le fichier public peut être vérifié sans compte.</p>
+          <Button variant="secondary" disabled={busy} onClick={() => act('proof')}>
+            Télécharger la preuve publique
+          </Button>
+          {request.reviews?.at(-1)?.action !== 'accept' && (
+            <>
+              <Button disabled={busy} onClick={() => act('accept')}>
+                Accepter le montant
+              </Button>
+              <details>
+                <summary>Demander une précision</summary>
+                <form
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    const form = event.currentTarget;
+                    act('clarify', new FormData(form).get('message'));
+                  }}
+                >
+                  <label>
+                    Question au partenaire, sans données privées
+                    <textarea name="message" maxLength={500} required />
+                  </label>
+                  <Button variant="secondary" disabled={busy} type="submit">
+                    Envoyer gratuitement
+                  </Button>
+                </form>
+              </details>
+            </>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
 function Workspace({ org, name, issuers }) {
   const base = '/organizations/' + org;
+  const [partner, setPartner] = useState('');
+  const [state, setState] = useState('');
   const [data, setData] = useState(null),
     [error, setError] = useState(''),
     [invitationLink, setInvitationLink] = useState(''),
@@ -301,16 +394,25 @@ function Workspace({ org, name, issuers }) {
   async function save(path, body, method) {
     await api(base + path, body, method);
     setData(await api(base));
+    if (path.endsWith('/verify') && state === 'awaitingVerification') setState('verified');
+    if (path === '/drafts') {
+      setState('');
+      setPartner('');
+    }
   }
   async function send(requestId) {
     setError('');
     setMessage('');
+    setInvitationLink('');
     try {
-      const result = await api(base + '/requests/' + requestId + '/send', {});
-      setInvitationLink(result.link);
       const request = data?.requests.find((item) => item.id === requestId);
+      const result = await api(
+        base + '/requests/' + requestId + '/send',
+        request.previous_request ? { confirmUnits: 1 } : {},
+      );
+      setInvitationLink(result.link);
       setMessage(
-        `Demande envoyée. Envoyez le lien à ${request?.contact ?? 'l’adresse invitée'} ; le compte devra utiliser cette adresse.`,
+        `Demande envoyée. Envoyez le lien à ${request?.contact ?? 'l’adresse invitée'}. Le compte devra utiliser cette adresse.`,
       );
       setData(await api(base));
     } catch (cause) {
@@ -345,6 +447,12 @@ function Workspace({ org, name, issuers }) {
   const today = new Date().toISOString().slice(0, 10);
   const period = data.periods.find((p) => p.activated_at && p.starts <= today && today <= p.ends);
   const isAdmin = data.role === 'admin';
+  const visible = data.requests.filter(
+    (r) =>
+      (!state || state === r.state) &&
+      r.partner.toLowerCase().includes(partner.trim().toLowerCase()),
+  );
+  const countLabel = (n, label) => n + ' ' + label + (n > 1 ? 's' : '');
   return (
     <section aria-label={'Espace de ' + name}>
       <h2>
@@ -362,7 +470,8 @@ function Workspace({ org, name, issuers }) {
             Du {p.starts} au {p.ends} · {p.modules.map((m) => getControl(m, 1).title).join(' et ')}
           </p>
           <p>
-            {p.available} disponibles · {p.reserved} réservés · {p.consumed} consommés
+            {countLabel(p.available, 'disponible')} · {countLabel(p.reserved, 'réservé')} ·{' '}
+            {countLabel(p.consumed, 'consommé')}
           </p>
           <p>
             Entreprises partenaires : {p.partners} sur {p.seats}
@@ -408,12 +517,76 @@ function Workspace({ org, name, issuers }) {
       {error && <p role="alert">{error}</p>}
       {data.requests.length > 0 && (
         <section className="panel">
-          <h3>Demandes de l’organisation</h3>
+          <h3>Mes demandes</h3>
+          <div className="account-panel">
+            <label>
+              Filtrer par partenaire
+              <input
+                type="search"
+                value={partner}
+                onChange={(event) => setPartner(event.target.value)}
+              />
+            </label>
+            <label>
+              Filtrer par état
+              <select value={state} onChange={(event) => setState(event.target.value)}>
+                <option value="">Tous les états</option>
+                {Object.entries(stateNames).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          {!visible.length && <p role="status">Aucune demande ne correspond à ces filtres.</p>}
           <ul>
-            {data.requests.map((r) => (
-              <li key={r.id}>
+            {visible.map((r) => (
+              <li className="panel" key={r.id}>
                 {r.partner} · {r.contact} · {getControl(r.module, r.version).title} ·{' '}
-                {stateNames[r.state]}
+                <strong>{stateNames[r.state]}</strong>
+                <p>
+                  Dossier {r.id.slice(0, 8)} · Révision {r.revision}{' '}
+                  {r.previous_request && ' · suite du dossier ' + r.previous_request.slice(0, 8)}
+                </p>
+                {r.module === 'royalties' && r.parameters && (
+                  <p>
+                    Contrat {r.parameters.contractId} v{r.parameters.contractVersion} · produit{' '}
+                    {r.parameters.productReference} · {r.parameters.rateBps / 100} % ·{' '}
+                    {r.source_mode === 'signed'
+                      ? 'Signature requise de ' +
+                        (data.sources.find((s) => s.id === r.issuer_id)?.name ?? r.issuer_id)
+                      : 'Déclaration acceptée'}
+                  </p>
+                )}
+                <p>
+                  Du {r.period_start} au {r.period_end} · Remise au plus tard le {r.due_date}
+                </p>
+                {r.state === 'inProgress' && <p>En attente de la réponse du partenaire.</p>}
+                {r.delivery && <ManagerReview request={r} base={base} save={save} />}
+                {period &&
+                  r.module === 'royalties' &&
+                  r.version === 2 &&
+                  ['verified', 'awaitingVerification', 'cancelled', 'expired', 'declined'].includes(
+                    r.state,
+                  ) && (
+                    <details>
+                      <summary>Préparer une nouvelle demande liée</summary>
+                      <p>
+                        L’historique reste disponible. L’envoi réservera un autre contrôle, même
+                        pour une correction du lot ou du contrat.
+                      </p>
+                      <ControlDraftComposer
+                        initial={r}
+                        period={period}
+                        issuers={data.sources}
+                        organizationName={name}
+                        onSave={async (values) => {
+                          await save('/drafts', { ...values, previousRequest: r.id });
+                        }}
+                      />
+                    </details>
+                  )}
                 {r.state === 'draft' && period && (
                   <>
                     <details>
@@ -433,15 +606,24 @@ function Workspace({ org, name, issuers }) {
                         Financeur : {name}. Le contrôle sera réservé sur le devis {period.quote} à
                         l’envoi. La réponse sera gratuite pour {r.contact}.
                       </p>
-                      <p>
-                        Période : {r.period_start} au {r.period_end} · Échéance : {r.due_date}.
-                      </p>
+                      {r.module === 'royalties' && r.version === 2 && (
+                        <p>
+                          Remise jusqu’au {r.due_date} inclus. Vous disposerez de 30 jours après la
+                          remise pour vérifier le résultat, au plus tard le{' '}
+                          {new Date(
+                            Date.parse(r.due_date + 'T00:00:00Z') + 30 * 86400000,
+                          ).toLocaleDateString('fr-FR', { timeZone: 'UTC' })}{' '}
+                          (UTC). Le reçu indiquera l’heure exacte.
+                        </p>
+                      )}
                       <p>
                         Informations visibles dans le résultat :{' '}
                         {describeFields(getControl(r.module, r.version).publicFields)}.
                       </p>
                       <Button disabled={period.available < 1} onClick={() => send(r.id)}>
-                        Envoyer la demande de contrôle
+                        {r.previous_request
+                          ? 'Confirmer la nouvelle demande · réserver 1 contrôle'
+                          : 'Envoyer la demande de contrôle · réserver 1 contrôle'}
                       </Button>
                     </details>
                   </>
@@ -470,7 +652,11 @@ function Workspace({ org, name, issuers }) {
                 {['invited', 'inProgress', 'awaitingVerification'].includes(r.state) && (
                   <Button
                     variant="secondary"
-                    onClick={() => save('/requests/' + r.id + '/cancel', {})}
+                    onClick={() =>
+                      save('/requests/' + r.id + '/cancel', {}).catch((cause) =>
+                        setError(cause.message),
+                      )
+                    }
                   >
                     Annuler le contrôle
                   </Button>

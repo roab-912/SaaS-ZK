@@ -38,6 +38,7 @@ export function RoyaltyAuthority({ requestId, onBack, onManageSources, onVerify 
   const [previousManifest, setPreviousManifest] = useState(null);
   const [result, setResult] = useState(null);
   const [proofEnvelope, setProofEnvelope] = useState(null);
+  const [delivery, setDelivery] = useState(null);
   const [error, setError] = useState('');
   const [progress, setProgress] = useState('');
   const [importProgress, setImportProgress] = useState(null);
@@ -302,7 +303,10 @@ export function RoyaltyAuthority({ requestId, onBack, onManageSources, onVerify 
         sourceMode: request.source_mode,
         ...(selectedIssuer ? { issuerId: selectedIssuer.id, issuerKeyHash } : {}),
       });
-      setProgress('Lecture des pièces sur cet appareil…');
+      setProgress('Contrôle de la demande financée…');
+      const funding = { requestId: request.id, revision: request.revision };
+      await api('/circuits', { funding, circuit });
+      await api('/prover/authorize', { funding });
       const compiled = await compileForEngine(circuit);
       if (current !== token.current) return;
       task.current = launchProof(
@@ -317,6 +321,15 @@ export function RoyaltyAuthority({ requestId, onBack, onManageSources, onVerify 
         (message) => current === token.current && setProgress(message),
       );
       const envelope = await task.current.promise;
+      if (current !== token.current) return;
+      setProgress('Vérification de la réponse sur votre appareil…');
+      task.current = launchProof({ mode: 'verify', compiled, envelope, issuers });
+      const verdict = await task.current.promise;
+      if (!verdict.valid)
+        throw Error(
+          verdict.sources?.[0]?.reason ?? 'La preuve est invalide. Vérifiez le lot puis réessayez.',
+        );
+      await api('/prover/finish', { funding });
       if (current === token.current) setProofEnvelope(envelope);
     } catch (cause) {
       if (current === token.current) setError(cause.message);
@@ -328,6 +341,24 @@ export function RoyaltyAuthority({ requestId, onBack, onManageSources, onVerify 
     }
   }
 
+  async function deliver() {
+    setBusy(true);
+    setProgress('Transmission et contrôle de la réponse publique…');
+    setError('');
+    try {
+      setDelivery(
+        await api('/proofs', {
+          funding: { requestId: request.id, revision: request.revision },
+          envelope: proofEnvelope,
+        }),
+      );
+    } catch (cause) {
+      setError(cause.message);
+    } finally {
+      setBusy(false);
+      setProgress('');
+    }
+  }
   async function restoreLot(file) {
     if (!file) return;
     const current = ++token.current;
@@ -447,7 +478,7 @@ export function RoyaltyAuthority({ requestId, onBack, onManageSources, onVerify 
                 <div className="result-panel">
                   {proofEnvelope ? (
                     <>
-                      <h3>Votre réponse est prête</h3>
+                      <h3>{delivery ? 'Réponse transmise' : 'Votre réponse est prête'}</h3>
                       <p>
                         Montant prouvé :{' '}
                         <strong>
@@ -472,8 +503,37 @@ export function RoyaltyAuthority({ requestId, onBack, onManageSources, onVerify 
                         la demande et les entreprises concernées. Les factures restent sur votre
                         appareil.
                       </p>
+                      <p>
+                        {signed ? 'Signature vérifiée' : 'Données déclarées'} ·{' '}
+                        {
+                          proofEnvelope.publicData.find((item) => item.id === 'document_count')
+                            ?.value
+                        }{' '}
+                        pièces ·{' '}
+                        {proofEnvelope.publicData.find((item) => item.id === 'line_count')?.value}{' '}
+                        lignes
+                      </p>
+                      {signed && (
+                        <p>
+                          Source {expectedIssuer?.name} · entreprise{' '}
+                          {proofEnvelope.royaltyManifest.companyId}. Le manifeste signé est joint à
+                          la preuve.
+                        </p>
+                      )}
+                      {delivery ? (
+                        <p role="status">
+                          Remise gratuite le {new Date(delivery.at).toLocaleString('fr-FR')}. Reçu{' '}
+                          {delivery.id}. {request.organization} peut maintenant vérifier le
+                          résultat.
+                        </p>
+                      ) : (
+                        <Button variant="full" disabled={busy} onClick={deliver}>
+                          Transmettre gratuitement à {request.organization}
+                        </Button>
+                      )}
                       <Button
-                        variant="full"
+                        variant="secondary"
+                        disabled={busy}
                         onClick={() =>
                           download(
                             proofEnvelope,
@@ -484,10 +544,14 @@ export function RoyaltyAuthority({ requestId, onBack, onManageSources, onVerify 
                           )
                         }
                       >
-                        Télécharger la preuve à transmettre au demandeur
+                        Télécharger ma preuve publique
                       </Button>
                       {onVerify && (
-                        <Button variant="secondary" onClick={() => onVerify(proofEnvelope)}>
+                        <Button
+                          variant="secondary"
+                          disabled={busy}
+                          onClick={() => onVerify(proofEnvelope)}
+                        >
                           Vérifier ma preuve
                         </Button>
                       )}
@@ -535,9 +599,11 @@ export function RoyaltyAuthority({ requestId, onBack, onManageSources, onVerify 
                       Télécharger l’archive privée
                     </Button>
                   </details>
-                  <Button variant="secondary" onClick={clearDraft}>
-                    Recommencer avec un autre lot
-                  </Button>
+                  {!delivery && (
+                    <Button variant="secondary" disabled={busy} onClick={clearDraft}>
+                      Recommencer avec un autre lot
+                    </Button>
+                  )}
                 </div>
               ) : (
                 <>

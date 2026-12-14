@@ -11,6 +11,7 @@ import { download } from '../../../../src/lib/files.js';
 import { compileForEngine, launchProof } from '../../../../src/lib/zk-client.js';
 import {
   createRoyaltyDraft,
+  createDeclaredRoyaltyLot,
   signRoyaltyLot,
   verifyRoyaltySignature,
 } from '../../../../shared/royalties.mjs';
@@ -106,7 +107,7 @@ const imported = {
   reports: [{ name: 'invoice.xml' }],
 };
 
-test('declared flow generates a public proof locally and never calls payer quota routes', async () => {
+test('declared flow checks locally and explicitly sends only a public envelope with its funding scope', async () => {
   vi.clearAllMocks();
   vi.stubGlobal('crypto', webcrypto);
   try {
@@ -120,7 +121,9 @@ test('declared flow generates a public proof locally and never calls payer quota
         { id: 'royalty_negative', value: false },
       ],
     };
-    launchProof.mockReturnValue({ promise: Promise.resolve(proof), cancel: vi.fn() });
+    launchProof
+      .mockReturnValueOnce({ promise: Promise.resolve(proof), cancel: vi.fn() })
+      .mockReturnValueOnce({ promise: Promise.resolve({ valid: true }), cancel: vi.fn() });
     render(<RoyaltyAuthority requestId={request.id} onBack={vi.fn()} />);
     const input = await screen.findByLabelText('Importer les factures UBL de redevances');
     fireEvent.change(input, { target: { files: [new File(['xml'], 'facture.xml')] } });
@@ -134,14 +137,26 @@ test('declared flow generates a public proof locally and never calls payer quota
     await screen.findByRole('heading', { name: 'Votre réponse est prête' });
     await userEvent
       .setup()
-      .click(
-        screen.getByRole('button', { name: 'Télécharger la preuve à transmettre au demandeur' }),
-      );
+      .click(screen.getByRole('button', { name: 'Télécharger ma preuve publique' }));
     expect(download.mock.lastCall[0]).toBe(proof);
     expect(compileForEngine).toHaveBeenCalledOnce();
-    expect(launchProof.mock.lastCall[0].royaltyBatch.lines).toEqual(royaltyDraft.lines);
-    expect(api.mock.calls.map(([path]) => path)).toEqual(['/received-requests', '/issuers']);
-    expect(api.mock.calls.map(([path]) => path)).not.toContain('/prover/authorize');
+    expect(launchProof.mock.calls[0][0].royaltyBatch.lines).toEqual(royaltyDraft.lines);
+    expect(launchProof.mock.lastCall[0].mode).toBe('verify');
+    expect(api.mock.calls.map(([path]) => path)).toEqual([
+      '/received-requests',
+      '/issuers',
+      '/circuits',
+      '/prover/authorize',
+      '/prover/finish',
+    ]);
+    api.mockResolvedValueOnce({ id: 'recu-1', at: Date.now() });
+    await userEvent.click(screen.getByRole('button', { name: /Transmettre gratuitement/ }));
+    expect(api.mock.lastCall).toEqual([
+      '/proofs',
+      { funding: { requestId: request.id, revision: 1 }, envelope: proof },
+    ]);
+    expect(JSON.stringify(api.mock.calls)).not.toContain('netCents');
+    expect(await screen.findByText(/recu-1/)).toBeVisible();
   } finally {
     vi.unstubAllGlobals();
   }
@@ -289,4 +304,20 @@ test('a corrected signed lot verifies the previous file locally and links the ne
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+test('a signed request rejects the same declared lot before compilation or delivery', async () => {
+  vi.clearAllMocks();
+  const signed = { ...request, source_mode: 'signed', issuer_id: 'cabinet' };
+  api.mockImplementation(async (path) => (path === '/received-requests' ? [signed] : []));
+  const lot = createDeclaredRoyaltyLot(royaltyDraft, { confirmed: true, now: Date.now() });
+  const file = new File([], 'lot.clair');
+  Object.defineProperty(file, 'text', { value: async () => JSON.stringify(lot) });
+  render(<RoyaltyAuthority requestId={request.id} onBack={vi.fn()} />);
+  fireEvent.change(await screen.findByLabelText(/Reprendre avec un lot préparé/), {
+    target: { files: [file] },
+  });
+  expect(await screen.findByText(/provenance du lot diffère/)).toBeVisible();
+  expect(launchProof).not.toHaveBeenCalled();
+  expect(api.mock.calls.map(([path]) => path)).toEqual(['/received-requests', '/issuers']);
 });

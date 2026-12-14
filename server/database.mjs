@@ -92,6 +92,8 @@ export function openDatabase(path) {
     addRequestColumn('recipient_user_id', 'TEXT REFERENCES users(id)');
     addRequestColumn('recipient_org_id', 'TEXT REFERENCES organizations(id)');
     addRequestColumn('recipient_company', 'TEXT');
+    addRequestColumn('verify_until', 'INTEGER');
+    addRequestColumn('previous_request', 'TEXT REFERENCES control_requests(id)');
     db.exec(`
       CREATE TABLE IF NOT EXISTS control_request_revisions (
         request_id TEXT NOT NULL REFERENCES control_requests(id), revision INTEGER NOT NULL,
@@ -110,7 +112,20 @@ export function openDatabase(path) {
       CREATE INDEX IF NOT EXISTS invitations_expiry ON control_invitations(status,expires_at);
       CREATE INDEX IF NOT EXISTS requests_recipient ON control_requests(recipient_user_id,state);
       CREATE INDEX IF NOT EXISTS request_revisions_hash ON control_request_revisions(context_hash);
-      PRAGMA user_version=5;
+      CREATE TABLE IF NOT EXISTS control_deliveries (
+        request_id TEXT PRIMARY KEY, revision INTEGER NOT NULL,
+        envelope TEXT NOT NULL, delivery TEXT NOT NULL, report TEXT,
+        FOREIGN KEY(request_id,revision) REFERENCES control_request_revisions(request_id,revision)
+      );
+      CREATE TABLE IF NOT EXISTS control_reviews (
+        request_id TEXT NOT NULL REFERENCES control_deliveries(request_id),
+        id TEXT PRIMARY KEY, actor TEXT NOT NULL REFERENCES users(id),
+        action TEXT NOT NULL CHECK(action IN ('accept','clarify','reply')),
+        message TEXT NOT NULL, at INTEGER NOT NULL
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS one_acceptance ON control_reviews(request_id) WHERE action='accept';
+      CREATE INDEX IF NOT EXISTS reviews_by_request ON control_reviews(request_id,at);
+      PRAGMA user_version=6;
     `);
     db.exec('COMMIT');
   } catch (error) {
