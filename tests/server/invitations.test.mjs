@@ -173,6 +173,8 @@ test('a sent invitation freezes a revision and is limited to the invited account
         id: requestId,
         state: 'inProgress',
         organization: 'Atelier Clair',
+        revision: 2,
+        context_hash: sent.contextHash,
       }),
     ]);
     expect(repo.organizationWorkspace(org, owner.user.id).periods[0]).toMatchObject({

@@ -1,3 +1,4 @@
+import { royaltyFixture } from './helpers/royalties.mjs';
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { waitForApiBudget } from './helpers/browser-budget.mjs';
@@ -112,4 +113,60 @@ test('an invited supplier creates a free account and opens the requested dossier
   await page.getByRole('button', { name: 'Accepter et ouvrir mon dossier' }).click();
   await expect(page.getByRole('heading', { name: 'Demandes reçues' })).toBeVisible();
   await expect(page.getByText(/Atelier Clair.*Maison Rive/)).toBeVisible();
+});
+
+test('free supplier restores a royalty lot and verifies a 300 EUR proof in Chromium', async ({
+  page,
+}) => {
+  const account = await page.request.post('/api/auth/register', {
+    headers: { Origin: 'http://localhost:3001' },
+    data: { email: 'royalty-' + randomUUID() + '@example.test', password: 'long-password-123' },
+  });
+  expect(account.ok()).toBe(true);
+  const { lot, circuit } = await royaltyFixture();
+  const c = circuit.royalties.requestContext;
+  const calls = [];
+  page.on('request', (req) => {
+    if (req.method() === 'POST' && req.url().includes('/api/'))
+      calls.push({ path: new URL(req.url()).pathname, body: req.postData() });
+  });
+  await page.route('**/api/received-requests', (route) =>
+    route.fulfill({
+      json: [
+        {
+          id: c.requestId,
+          org_id: c.organizationId,
+          revision: c.revision,
+          context_hash: circuit.royalties.requestContextHash,
+          module: c.moduleId,
+          version: c.moduleVersion,
+          state: 'inProgress',
+          organization: 'Atelier Clair',
+          partner: c.partnerId,
+          period_start: c.periodStart,
+          period_end: c.periodEnd,
+          due_date: c.dueDate,
+          parameters: c.parameters,
+          source_mode: 'declared',
+        },
+      ],
+      headers: { 'X-Clair-Protocol': '5' },
+    }),
+  );
+  await page.goto('/?view=royalty-authority&request=' + c.requestId);
+  await page.getByLabel('Reprendre avec un lot préparé').setInputFiles({
+    name: 'archive.clair',
+    mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify(lot)),
+  });
+  await page.getByRole('button', { name: 'Calculer ma réponse' }).click();
+  await expect(page.getByRole('heading', { name: 'Votre réponse est prête' })).toBeVisible({
+    timeout: 150000,
+  });
+  await expect(page.getByText(/300,00/)).toBeVisible();
+  await page.getByRole('button', { name: 'Vérifier ma preuve' }).click();
+  await page.getByRole('button', { name: 'Vérifier la preuve', exact: true }).click();
+  await expect(page.getByText('Preuve valide', { exact: true })).toBeVisible({ timeout: 60000 });
+  expect(calls.map((call) => call.path)).toEqual(['/api/compile', '/api/compile']);
+  expect(JSON.stringify(calls)).not.toContain('netCents');
 });

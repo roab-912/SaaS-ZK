@@ -22,6 +22,76 @@ import {
   proofResult,
   publicValues,
 } from '../../../shared/circuit.mjs';
+
+function RoyaltyStatement({ circuit, manifest, fields, source, proved }) {
+  const value = (id) => fields.find((item) => item.id === id)?.value ?? 0;
+  const negative = value('royalty_negative');
+  const amount = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'EUR' }).format(
+    value('royalty_amount_cents') / 100,
+  );
+  const config = circuit.royalties;
+  return (
+    <section className="panel form-panel">
+      <h3>{proved ? 'Redevance prouvée' : 'Redevance annoncée · à vérifier'}</h3>
+      <Badge tone={proved && (config.sourceMode === 'declared' || source?.valid) ? 'green' : ''}>
+        {config.sourceMode === 'signed'
+          ? proved && source?.valid
+            ? 'Calcul et source vérifiés'
+            : 'Signature annoncée · à vérifier'
+          : 'Données déclarées · non certifiées'}
+      </Badge>
+      <div className="public-row">
+        <span>Montant calculé</span>
+        <strong>
+          {negative ? '−' : ''}
+          {amount}
+        </strong>
+      </div>
+      {negative && <p>Régularisation en faveur du licencié.</p>}
+      {manifest && (
+        <div className="public-row">
+          <span>Entreprise</span>
+          <strong>{manifest.companyId}</strong>
+        </div>
+      )}
+      <div className="public-row">
+        <span>Période</span>
+        <strong>
+          {displayDate(config.periodStart)} au {displayDate(config.periodEnd)}
+        </strong>
+      </div>
+      <div className="public-row">
+        <span>Produit demandé</span>
+        <strong>{config.productReference}</strong>
+      </div>
+      <div className="public-row">
+        <span>Taux contractuel</span>
+        <strong>{(config.rateBps / 100).toLocaleString('fr-FR')} %</strong>
+      </div>
+      <div className="public-row">
+        <span>Pièces et lignes prouvées</span>
+        <strong>
+          {value('document_count')} pièces · {value('line_count')} lignes
+        </strong>
+      </div>
+      <p className="help">
+        Contrat {config.contractId}, version {config.contractVersion} · demande {config.requestId},
+        révision {config.revision}.
+      </p>
+      {config.sourceMode === 'signed' && (
+        <p className="help">
+          {source
+            ? source.valid
+              ? `Signature vérifiée pour la source ${source.issuerName}. Expire le ${date(source.expiresAt)}.`
+              : source.reason
+            : `La source ${config.issuerId} doit être approuvée dans le registre du vérificateur.`}
+        </p>
+      )}
+      <p className="help">Les lignes de factures et leurs montants restent privés.</p>
+    </section>
+  );
+}
+
 export function Verify({ initial, notify }) {
   const [envelope, setEnvelope] = useState(initial),
     [loadedName, setLoadedName] = useState(() =>
@@ -34,7 +104,8 @@ export function Verify({ initial, notify }) {
     [sources, setSources] = useState([]),
     [verificationError, setVerificationError] = useState(''),
     [checkedAt, setCheckedAt] = useState(null),
-    [printVisible, setPrintVisible] = useState(false);
+    [printVisible, setPrintVisible] = useState(false),
+    [expectedRequestContext, setExpectedRequestContext] = useState('');
   const task = useRef(),
     input = useRef(),
     generation = useRef(0);
@@ -106,11 +177,19 @@ export function Verify({ initial, notify }) {
       const hash = await circuitHash(envelope.circuit);
       if (expected.trim() && expected.trim().toLowerCase() !== hash)
         throw Error('Le circuit ne correspond pas à l’empreinte attendue.');
+      if (
+        expectedRequestContext.trim() &&
+        expectedRequestContext.trim().toLowerCase() !==
+          envelope.circuit.royalties?.requestContextHash
+      )
+        throw Error('La preuve ne correspond pas à l’empreinte de demande attendue.');
       setProgress('Reconstruction du circuit public…');
       const compiled = await compileForEngine(envelope.circuit, envelope.engine);
       if (run !== generation.current) return;
       const issuers =
-        envelope.circuit.vat || signedInputs(envelope.circuit).length
+        envelope.circuit.vat ||
+        envelope.circuit.royalties?.sourceMode === 'signed' ||
+        signedInputs(envelope.circuit).length
           ? await api('/issuers')
           : undefined;
       if (run !== generation.current) return;
@@ -207,6 +286,20 @@ export function Verify({ initial, notify }) {
                 }}
               />
             </label>
+            {envelope?.circuit.royalties && (
+              <label>
+                Empreinte de demande attendue <small>(facultatif)</small>
+                <input
+                  disabled={busy}
+                  placeholder="Empreinte communiquée dans la demande de contrôle"
+                  value={expectedRequestContext}
+                  onChange={(e) => {
+                    setExpectedRequestContext(e.target.value);
+                    setStatus(null);
+                  }}
+                />
+              </label>
+            )}
           </details>
           <p className="help">
             Comparez la règle et ses paramètres à votre demande. Le titre d’un circuit ne garantit
@@ -253,11 +346,13 @@ export function Verify({ initial, notify }) {
               <Badge>
                 {envelope.circuit.vat
                   ? 'Relevé de factures signé · TVA'
-                  : signedInputs(envelope.circuit).length
-                    ? envelope.privateAttestations?.length
-                      ? 'Signatures privées prouvées · Noir'
-                      : 'Attestations publiques jointes'
-                    : 'Données déclarées · Non certifiées'}
+                  : envelope.circuit.royalties?.sourceMode === 'signed'
+                    ? 'Lot signé · Redevances'
+                    : signedInputs(envelope.circuit).length
+                      ? envelope.privateAttestations?.length
+                        ? 'Signatures privées prouvées · Noir'
+                        : 'Attestations publiques jointes'
+                      : 'Données déclarées · Non certifiées'}
               </Badge>
               <h3>{circuitName(envelope.circuit)}</h3>
               <details className="journey-details">
@@ -275,6 +370,15 @@ export function Verify({ initial, notify }) {
                   sales={fields.find((i) => i.id === 'sales_vat')?.value ?? 0}
                   credits={fields.find((i) => i.id === 'credit_vat')?.value ?? 0}
                   source={sources[0]}
+                  proved={status === 'valid'}
+                />
+              )}
+              {envelope.circuit.royalties && (
+                <RoyaltyStatement
+                  circuit={envelope.circuit}
+                  manifest={envelope.royaltyManifest}
+                  fields={fields}
+                  source={sources.find((item) => item.inputId === 'royalty_lot')}
                   proved={status === 'valid'}
                 />
               )}
@@ -345,6 +449,30 @@ export function Verify({ initial, notify }) {
                       </div>
                     );
                   })}
+                </>
+              )}
+              {envelope.circuit.royalties?.sourceMode === 'signed' && (
+                <>
+                  <h4>Provenance du lot</h4>
+                  <div
+                    className={
+                      sources[0]?.valid && status === 'valid'
+                        ? 'validation'
+                        : sources[0] && !sources[0].valid
+                          ? 'validation invalid'
+                          : 'notice spaced'
+                    }
+                  >
+                    <strong>{sources[0]?.issuerName ?? envelope.royaltyManifest.issuerId}</strong>
+                    <p>
+                      {!sources[0]
+                        ? 'Signature et approbation à vérifier'
+                        : sources[0].valid && status === 'valid'
+                          ? 'Signature valide · source approuvée'
+                          : sources[0].reason}
+                    </p>
+                    <small>La signature couvre le lot complet sans révéler ses lignes.</small>
+                  </div>
                 </>
               )}
               <details className="journey-details">

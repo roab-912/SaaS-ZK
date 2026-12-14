@@ -133,6 +133,6 @@ test('a recipient opens the guided redevance import only for an accepted 1.4 req
   render(<ReceivedRequests user={{ id: 'user-1' }} onPrepareRoyalty={onPrepareRoyalty} />);
   await userEvent
     .setup()
-    .click(await screen.findByRole('button', { name: 'Préparer mon lot de redevances' }));
+    .click(await screen.findByRole('button', { name: 'Répondre à la demande' }));
   expect(onPrepareRoyalty).toHaveBeenCalledWith('royalty-request');
 });

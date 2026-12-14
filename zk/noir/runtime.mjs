@@ -1,4 +1,5 @@
 import { vatWitness } from './vat-runtime.mjs';
+import { royaltyWitness } from './royalties-runtime.mjs';
 import { validateInputs } from '../../shared/circuit-model.mjs';
 import { contextField, ENGINE, buildProofEnvelope } from '../../shared/proof.mjs';
 import { evaluateCircuit } from '../../shared/evaluate.mjs';
@@ -22,7 +23,16 @@ export function createNoirRuntime({
   const options = Object.freeze({ keccakZK: true });
   return {
     id: ENGINE,
-    async prove({ circuit, compiled, values, attestations = [], vatBatch, onProgress = () => {} }) {
+    async prove({
+      circuit,
+      compiled,
+      values,
+      attestations = [],
+      vatBatch,
+      royaltyBatch,
+      preparedRoyaltyWitness,
+      onProgress = () => {},
+    }) {
       await initialize();
       let backend, witness;
       try {
@@ -33,6 +43,10 @@ export function createNoirRuntime({
           ...normalizeInputs(circuit, values),
           ...(circuit.vat
             ? await vatWitness(vatBatch, circuit.vat.capacity, circuit.vat.programVersion ?? 1)
+            : {}),
+          ...(circuit.royalties
+            ? (preparedRoyaltyWitness ??
+              (await royaltyWitness(royaltyBatch, circuit.royalties.capacity)))
             : {}),
           ...privateSignatureWitness(circuit, attestations),
           ...(circuit.version === 2 ? { result: evaluateCircuit(circuit, values) } : {}),
@@ -58,6 +72,9 @@ export function createNoirRuntime({
           circuit,
           circuitHash: compiled.hash,
           ...(circuit.vat ? { vatManifest: vatBatch.manifest } : {}),
+          ...(circuit.royalties
+            ? { royaltyManifest: royaltyBatch.mode === 'signed' ? royaltyBatch.manifest : null }
+            : {}),
           publicInputs: proof.publicInputs,
           proof: encode(proof.proof),
         });

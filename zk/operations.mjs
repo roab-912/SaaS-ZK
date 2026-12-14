@@ -7,11 +7,19 @@ import { signedInputs, verifyEvidence, verifyPrivateSources } from '../shared/at
 import { validateInputs } from '../shared/circuit-model.mjs';
 import { privateSignedInputs, privateDisclosures } from '../shared/private-attestations.mjs';
 import { assertEngineCapabilities } from '../shared/engines.mjs';
+import {
+  royaltyCircuitConfigSchema,
+  validateRoyaltyCircuitBinding,
+} from '../shared/royalties-circuit.mjs';
+import { royaltyLotSchema, verifyRoyaltyLot } from '../shared/royalties.mjs';
+import { verifyRoyaltyProofSource } from '../shared/royalties-proof.mjs';
+import { royaltyWitness } from './noir/royalties-runtime.mjs';
 export async function executeZkOperation(payload, registry, onProgress = () => {}) {
   if (!payload || !['prove', 'verify'].includes(payload.mode))
     throw Error('Opération ZK invalide.');
   const envelope = payload.mode === 'verify' ? parseProof(payload.envelope) : null;
   const circuit = envelope?.circuit ?? validateCircuit(payload.circuit);
+  if (circuit.royalties) await validateRoyaltyCircuitBinding(circuit);
   const engineId = envelope?.engine ?? payload.engine ?? circuit.engine ?? ENGINE;
   if (circuit.engine && circuit.engine !== engineId) throw Error('Moteur du circuit incompatible.');
   assertEngineCapabilities(circuit, engineId);
@@ -25,6 +33,14 @@ export async function executeZkOperation(payload, registry, onProgress = () => {
     if (circuit.vat) {
       const source = await verifyVatManifest(envelope.vatManifest, payload.issuers);
       return { valid: proof.valid && source.valid, proofValid: proof.valid, sources: [source] };
+    }
+    if (circuit.royalties) {
+      const source = await verifyRoyaltyProofSource(envelope, payload.issuers);
+      return {
+        valid: proof.valid && (source?.valid ?? true),
+        proofValid: proof.valid,
+        ...(source ? { sources: [source] } : {}),
+      };
     }
     if (!signedInputs(circuit).length) return proof;
     const values = Object.fromEntries(readablePublicValues(envelope).map((i) => [i.id, i.value]));
@@ -54,6 +70,33 @@ export async function executeZkOperation(payload, registry, onProgress = () => {
     const source = await verifyVatManifest(batch.manifest, payload.issuers);
     if (!source.valid) throw Error(source.reason);
     await verifyVatDocuments(batch);
+  }
+  let preparedRoyaltyWitness;
+  if (circuit.royalties) {
+    const config = royaltyCircuitConfigSchema.parse(circuit.royalties);
+    const batch = royaltyLotSchema.parse(payload.royaltyBatch);
+    if ((batch.mode === 'signed') !== (config.sourceMode === 'signed'))
+      throw Error('Le niveau de provenance du lot ne correspond pas à la demande.');
+    preparedRoyaltyWitness = await royaltyWitness(batch, config.capacity);
+    if (config.sourceMode === 'signed') {
+      const manifest = batch.manifest;
+      if (
+        manifest.issuerId !== config.issuerId ||
+        manifest.keyHash !== config.issuerKeyHash ||
+        manifest.periodStart !== config.periodStart ||
+        manifest.periodEnd !== config.periodEnd
+      )
+        throw Error('Le lot ne correspond pas à la source ou à la période de la demande.');
+      const source = await verifyRoyaltyLot(
+        batch,
+        payload.issuers,
+        Date.now(),
+        async (lot) =>
+          preparedRoyaltyWitness.commitment === lot.manifest.commitment &&
+          preparedRoyaltyWitness.company_hash === lot.manifest.companyHash,
+      );
+      if (!source.valid) throw Error(source.reason);
+    }
   }
   if (signedInputs(circuit).length) {
     const normalized = validateInputs(circuit, payload.values);
@@ -86,6 +129,7 @@ export async function executeZkOperation(payload, registry, onProgress = () => {
     values: payload.values,
     attestations: payload.attestations,
     ...(circuit.vat ? { vatBatch: payload.vatBatch } : {}),
+    ...(circuit.royalties ? { royaltyBatch: payload.royaltyBatch, preparedRoyaltyWitness } : {}),
     compiled: payload.compiled,
     onProgress,
   });

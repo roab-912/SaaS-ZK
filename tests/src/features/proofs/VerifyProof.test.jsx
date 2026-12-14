@@ -5,6 +5,12 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Verify } from '../../../../src/features/proofs/VerifyProof.jsx';
 import { proofFixture } from '../../../helpers/proof.mjs';
+import { royaltyFixture } from '../../../helpers/royalties.mjs';
+import { royaltyDraftFromLot } from '../../../../shared/royalties.mjs';
+import { prepareRoyaltyDraft } from '../../../../zk/noir/royalties-runtime.mjs';
+import { contextField, buildProofEnvelope } from '../../../../shared/proof.mjs';
+import { circuitHash } from '../../../../shared/circuit-model.mjs';
+import { vatHex } from '../../../../shared/vat.mjs';
 import { compileForEngine, launchProof } from '../../../../src/lib/zk-client.js';
 vi.mock('../../../../src/lib/zk-client.js', () => ({
   compileForEngine: vi.fn(async () => ({})),
@@ -75,4 +81,39 @@ test('printing renders only the public report during print and then removes it',
   expect(print).toHaveBeenCalledOnce();
   expect(screen.queryByRole('article')).toBeNull();
   print.mockRestore();
+});
+
+test('royalty verifier can require the independent request context hash', async () => {
+  vi.clearAllMocks();
+  const fixture = await royaltyFixture();
+  const commitment = await prepareRoyaltyDraft(royaltyDraftFromLot(fixture.lot));
+  const hash = await circuitHash(fixture.circuit);
+  const envelope = buildProofEnvelope({
+    engine: fixture.circuit.engine,
+    circuit: fixture.circuit,
+    circuitHash: hash,
+    proof: 'AAAA',
+    royaltyManifest: null,
+    publicInputs: [
+      contextField(hash),
+      '0x1',
+      ...Object.values(fixture.values).map(vatHex),
+      commitment.commitment,
+      commitment.companyHash,
+    ],
+  });
+  const notify = vi.fn();
+  render(<Verify initial={envelope} notify={notify} />);
+  await userEvent.click(screen.getByText('Vérifier une règle précise (avancé)'));
+  const context = screen.getByPlaceholderText('Empreinte communiquée dans la demande de contrôle');
+  await userEvent.type(context, 'b'.repeat(64));
+  await userEvent.click(screen.getByRole('button', { name: 'Vérifier la preuve', exact: true }));
+  expect(await screen.findByText('Preuve invalide', { exact: true })).toBeVisible();
+  expect(compileForEngine).not.toHaveBeenCalled();
+
+  await userEvent.clear(context);
+  await userEvent.type(context, fixture.circuit.royalties.requestContextHash);
+  await userEvent.click(screen.getByRole('button', { name: 'Vérifier la preuve', exact: true }));
+  expect(await screen.findByText('Preuve valide')).toBeVisible();
+  expect(compileForEngine).toHaveBeenCalledWith(envelope.circuit, envelope.engine);
 });

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { Button, PageHeading } from '../../components/ui.jsx';
 import { getControl } from '../../../shared/control-catalog.mjs';
+import { CopyButton } from '../../components/CopyButton.jsx';
 
 const roles = { admin: 'Administrateur', manager: 'Gestionnaire' };
 const stateNames = {
@@ -449,6 +450,22 @@ function Workspace({ org, name, issuers }) {
                   <Button variant="secondary" onClick={() => renew(r.id)}>
                     Relancer avec un nouveau lien
                   </Button>
+                )}
+                {r.module === 'royalties' && r.context_hash && r.state !== 'draft' && (
+                  <details>
+                    <summary>Comparer une preuve à cette demande (facultatif)</summary>
+                    <p className="help">
+                      Si le répondant vous transmet une preuve, comparez-la à cette empreinte dans
+                      la vérification avancée. Cela confirme que la preuve vise bien cette demande.
+                    </p>
+                    <span className="hash-with-copy">
+                      <code className="hash">{r.context_hash}</code>
+                      <CopyButton
+                        value={r.context_hash}
+                        label="Copier l’empreinte de cette demande"
+                      />
+                    </span>
+                  </details>
                 )}
                 {['invited', 'inProgress', 'awaitingVerification'].includes(r.state) && (
                   <Button

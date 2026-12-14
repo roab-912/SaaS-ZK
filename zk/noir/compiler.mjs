@@ -8,11 +8,13 @@ import { promisify } from 'node:util';
 import { validateCircuit, circuitHash } from '../../shared/circuit.mjs';
 import { noirSource } from './source.mjs';
 import { ENGINE } from '../../shared/proof.mjs';
+import { validateRoyaltyCircuitBinding } from '../../shared/royalties-circuit.mjs';
 const execute = promisify(execFile);
 export async function compileNoir(raw, { run = execute, timeoutMs = 180000 } = {}) {
   const circuit = validateCircuit(raw),
     hash = await circuitHash(circuit),
     source = noirSource(circuit, hash);
+  if (circuit.royalties) await validateRoyaltyCircuitBinding(circuit);
   const dir = await mkdtemp(join(tmpdir(), 'clair-noir-'));
   // Verify the cleanup target before any recursive operation.
   assertCompileDirectory(dir);
