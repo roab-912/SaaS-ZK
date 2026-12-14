@@ -42,7 +42,10 @@ const response = z.strictObject({
   company: text.optional(),
 });
 
-export function registerOrganizationRoutes(app, { repo, sessions, audit, config }) {
+export function registerOrganizationRoutes(
+  app,
+  { repo, sessions, audit, config, organizationBilling },
+) {
   const root = '/api/organizations';
   app.post('/api/invitations/preview', createLimit(20, 15 * 60000), (req, res) => {
     const data = invitation.parse(req.body);
@@ -118,6 +121,19 @@ export function registerOrganizationRoutes(app, { repo, sessions, audit, config 
   app.get(root + '/:org', (req, res) =>
     res.json(repo.organizationWorkspace(req.params.org, req.user.id)),
   );
+  const billingPath = root + '/:org/billing';
+  app.use(billingPath, admin, createLimit(30));
+  app.get(billingPath, async (req, res) => {
+    res.json(await organizationBilling.run(req.params.org, req.user.id, 'state'));
+  });
+  for (const action of ['profile', 'preview', 'confirm', 'renewal', 'abandon']) {
+    app.post(billingPath + '/' + action, async (req, res) => {
+      const result = await organizationBilling.run(req.params.org, req.user.id, action, req.body);
+      if (['profile', 'confirm', 'renewal'].includes(action))
+        audit('organization.billing.' + action, { actorId: req.user.id, targetId: req.params.org });
+      res.json(result);
+    });
+  }
   app.post(root + '/:org/periods/:period/activate', admin, (req, res) => {
     repo.activatePilot(req.params.org, req.params.period, req.user.id, Date.now());
     audit('pilot.activate', { actorId: req.user.id, targetId: req.params.period });

@@ -18,6 +18,9 @@ const events = new Set([
   'billing.payment_method',
   'billing.change',
   'billing.renewal',
+  'organization.billing.profile',
+  'organization.billing.confirm',
+  'organization.billing.renewal',
 ]);
 export function createAuditLogger(logger = console, now = () => new Date()) {
   return (event, details = {}) => {

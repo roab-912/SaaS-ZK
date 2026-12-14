@@ -1,4 +1,6 @@
-# Espaces organisation · 1.7.0
+# Espaces organisation · 1.8.0
+
+L’administrateur dispose du volet **Forfait annuel et factures**. Le [guide de facturation des organisations](ABONNEMENTS-ORGANISATIONS.md) précise comment configurer les tarifs Stripe de test et vérifier la transition. Le gestionnaire conserve l’accès aux soldes et aux contrôles. Les invités gardent leur compte gratuit.
 
 ## Accès et configuration pilote
 
@@ -19,6 +21,8 @@ Le lien contient un identifiant public opaque et un secret aléatoire dans le fr
 Les événements de membership, d’approbation de source et de cycle de vie d’une demande sont tracés avec l’acteur et la cible. Le journal n’enregistre aucun secret d’invitation, paramètre de dossier ni adresse de courriel.
 
 ## Migration et sauvegardes
+
+La migration 7 ajoute les comptes de facturation, les cycles annuels et le registre des accords financiers. Un changement de palier conserve l’identité de la période. Un renouvellement ouvre une nouvelle période. Après le premier passage au forfait annuel, le pilote sert uniquement à honorer les demandes déjà envoyées.
 
 Les migrations 4 à 6 sont additives et idempotentes. La migration 6 ajoute une date limite de vérification, un lien vers la demande précédente et les tables de remise et de suivi humain du [pilote redevances](PILOTE-REDEVANCES.md). La migration 5 ajoute le contexte de demande, les révisions figées et les invitations, sans modifier les lignes des comptes, sessions, circuits, preuves ou réservations personnelles. Les clés étrangères imposent le rattachement des membres, partenaires et destinataires aux bons espaces. La base réelle exige une sauvegarde cohérente hors dépôt avant chaque migration et une restauration vérifiée.
 

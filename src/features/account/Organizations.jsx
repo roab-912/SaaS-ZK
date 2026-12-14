@@ -6,6 +6,7 @@ import { CopyButton } from '../../components/CopyButton.jsx';
 import { vatMoney } from '../../../shared/vat.mjs';
 import { download } from '../../lib/files.js';
 import { ReceiptHistory } from './ControlRequests.jsx';
+import { OrganizationBilling } from '../billing/OrganizationBilling.jsx';
 
 const roles = { admin: 'Administrateur', manager: 'Gestionnaire' };
 const stateNames = {
@@ -80,7 +81,10 @@ function ControlDraftComposer({
   const [saved, setSaved] = useState('');
   const today = new Date().toISOString().slice(0, 10);
   const control = getControl(module, controlVersion);
-  const defaultStart = initial?.period_start >= period.starts ? initial.period_start : today;
+  const defaultStart =
+    initial && (period.annual || initial.period_start >= period.starts)
+      ? initial.period_start
+      : today;
   const defaultEnd = initial?.period_end >= defaultStart ? initial.period_end : defaultStart;
   const defaultDue =
     initial?.due_date >= defaultEnd && initial?.due_date >= today
@@ -182,8 +186,8 @@ function ControlDraftComposer({
           <input
             type="date"
             name="periodStart"
-            min={period.starts}
-            max={period.ends}
+            min={period.annual ? undefined : period.starts}
+            max={period.annual ? undefined : period.ends}
             defaultValue={defaultStart}
             required
           />
@@ -193,8 +197,8 @@ function ControlDraftComposer({
           <input
             type="date"
             name="periodEnd"
-            min={period.starts}
-            max={period.ends}
+            min={period.annual ? undefined : period.starts}
+            max={period.annual ? undefined : period.ends}
             defaultValue={defaultEnd}
             required
           />
@@ -481,7 +485,10 @@ function Workspace({ org, name, issuers, requestedModule }) {
   if (error && !data) return <p role="alert">{error}</p>;
   if (!data) return <p role="status">Ouverture de l’espace…</p>;
   const today = new Date().toISOString().slice(0, 10);
-  const period = data.periods.find((p) => p.activated_at && p.starts <= today && today <= p.ends);
+  const period = data.periods.find(
+    (p) => p.current ?? (p.activated_at && p.starts <= today && today <= p.ends),
+  );
+  const params = new URLSearchParams(location.search);
   const isAdmin = data.role === 'admin';
   const visible = data.requests.filter(
     (r) =>
@@ -494,32 +501,58 @@ function Workspace({ org, name, issuers, requestedModule }) {
       <h2>
         {name} · {roles[data.role]}
       </h2>
+      {isAdmin && (
+        <OrganizationBilling
+          org={org}
+          name={name}
+          onWorkspace={setData}
+          returning={params.get('org') === org && params.has('payment')}
+        />
+      )}
       {!data.periods.length && (
         <p>
           En attente d’un devis pilote. Communiquez cet identifiant à Clair : <code>{org}</code>
         </p>
       )}
       {data.periods.map((p) => (
-        <section className="panel" key={p.id} aria-label={'Devis ' + p.quote}>
-          <h3>Devis {p.quote}</h3>
+        <section className="panel" key={p.id} aria-label={(p.annual ? '' : 'Devis ') + p.quote}>
+          <h3>
+            {!p.annual && 'Devis '}
+            {p.quote}
+          </h3>
           <p>
             Du {p.starts} au {p.ends} · {p.modules.map((m) => currentControl(m).title).join(' et ')}
           </p>
           <p>
-            {countLabel(p.available, 'disponible')} · {countLabel(p.reserved, 'réservé')} ·{' '}
-            {countLabel(p.consumed, 'consommé')}
+            {p.current === false ? 'Aucun nouvel envoi' : countLabel(p.available, 'disponible')} ·{' '}
+            {countLabel(p.reserved, 'réservé')} · {countLabel(p.consumed, 'consommé')}
           </p>
           <p>
             Entreprises partenaires : {p.partners} sur {p.seats}
           </p>
           <p>
-            {p.ends < today
-              ? 'Période terminée'
-              : p.activated_at
-                ? 'Pilote activé'
-                : 'En attente d’activation'}
+            {p.annual
+              ? p.current
+                ? 'Forfait annuel actif'
+                : 'Hors période active'
+              : data.annual
+                ? 'Pilote terminé'
+                : p.ends < today
+                  ? 'Période terminée'
+                  : p.activated_at
+                    ? 'Pilote activé'
+                    : 'En attente d’activation'}
           </p>
-          {!p.activated_at && p.ends >= today && isAdmin && (
+          {p.current && (!p.available || p.partners >= p.seats) && (
+            <p className="help">
+              {!p.available
+                ? 'Tous les contrôles sont engagés.'
+                : 'Le plafond de partenaires est atteint.'}{' '}
+              Demandez un devis ou consultez les forfaits avec votre administrateur. Aucun
+              dépassement automatique.
+            </p>
+          )}
+          {!data.annual && !p.activated_at && p.ends >= today && isAdmin && (
             <ActionForm
               title="Confirmation du devis"
               submitLabel="Activer le pilote"
@@ -530,7 +563,7 @@ function Workspace({ org, name, issuers, requestedModule }) {
       ))}
       {period && requestedModule && !period.modules.includes(requestedModule) && (
         <p role="alert">
-          Ce devis ne couvre pas ce contrôle. Choisissez une autre organisation ou un contrôle
+          Ce forfait ne couvre pas ce contrôle. Choisissez une autre organisation ou un contrôle
           disponible.
         </p>
       )}
@@ -661,8 +694,9 @@ function Workspace({ org, name, issuers, requestedModule }) {
                         </p>
                       )}
                       <p>
-                        Financeur : {name}. Le contrôle sera réservé sur le devis {period.quote} à
-                        l’envoi. La réponse sera gratuite pour {r.contact}.
+                        Financeur : {name}. Le contrôle sera réservé sur{' '}
+                        {period.annual ? '' : 'le devis '}
+                        {period.quote} à l’envoi. La réponse sera gratuite pour {r.contact}.
                       </p>
                       {r.version === 2 && (
                         <p>
@@ -809,7 +843,8 @@ export function Organizations({ user, requestedModule }) {
       .then(([orgs, sources]) => {
         setOrganizations(orgs);
         setIssuers(sources);
-        select(orgs[0]?.id ?? '');
+        const fromPayment = new URLSearchParams(location.search).get('org');
+        select(orgs.find((o) => o.id === fromPayment)?.id ?? orgs[0]?.id ?? '');
       })
       .catch((e) => {
         if (!controller.signal.aborted) setError(e.message);

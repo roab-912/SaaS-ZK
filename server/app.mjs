@@ -7,6 +7,7 @@ import { createRepository } from './repository.mjs';
 import { createSessions, securityHeaders, sameOrigin, createLimit } from './security.mjs';
 import { createCompiler } from './compiler.mjs';
 import { createBilling } from './billing.mjs';
+import { createOrganizationBilling } from './organization-billing.mjs';
 import { errorHandler } from './errors.mjs';
 import { registerAdminRoutes } from './routes/admin.mjs';
 import { registerOrganizationRoutes } from './routes/organizations.mjs';
@@ -34,7 +35,17 @@ export function createApp(options = {}) {
     isActive: (user) => sessions.view(user)?.active,
   });
   const audit = createAuditLogger(options.logger ?? console);
-  const dependencies = { config, repo, sessions, stripe, compiler, billing, audit };
+  const organizationBilling = createOrganizationBilling({ stripe, repo, config });
+  const dependencies = {
+    config,
+    repo,
+    sessions,
+    stripe,
+    compiler,
+    billing,
+    organizationBilling,
+    audit,
+  };
   const app = express();
   app.set('env', config.production ? 'production' : 'development');
   app.disable('x-powered-by');
