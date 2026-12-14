@@ -1,20 +1,65 @@
-# Clair
+# Clair 2.0
 
-**Clair 2.0 pilot acceptance** covers invoiced VAT and royalties on a shared installation. The organization requesting a check pays once when its first verification succeeds. A partner can answer with a free account. [Reproduce the two-organization exercise](docs/recette-2.0/README.md) · [Install, back up and restore](docs/recette-2.0/EXPLOITATION.md)
+**Vérifiez un montant sans recevoir les factures de votre partenaire.** Clair permet à une organisation de demander un contrôle de redevances ou de TVA facturée. Le partenaire répond avec un compte gratuit. Son navigateur calcule la preuve et lui montre ce qu’il va partager.
 
-Run `npm run test:release` with the pinned Node version to generate fresh synthetic proofs, public receipts and timings in a new directory under `data/release-2.0/`. The exercise runs isolated local servers, uses demo billing and never contacts a payment provider.
+[![Voir la démonstration de Clair en 2 min 48. Du contrôle à la preuve, 300 € de redevances et 19,10 € de TVA facturée.](videos/2026-12-14/clair-2.0.png)](videos/2026-12-14/clair-2.0.mp4?raw=true)
 
-**Sharing a public result** is free. After verification, the requester can preview the result, download the proof and send a separate request reference through a trusted channel. A recipient can check the calculation, the source and the match with the original request in the browser or offline on Windows x64. [Public verification and trust limits](docs/OFFLINE.md)
+[Voir la vidéo MP4](videos/2026-12-14/clair-2.0.mp4?raw=true) · [Rejouer les étapes](docs/DEMO-CLAIR.md) · [Examiner les preuves et les reçus](docs/recette-2.0/README.md)
 
-**Annual organization subscriptions** are available in Stripe test mode. Administrators review the annual price, tax, partner limit and included controls before confirming. Offers are disabled until configured. [Setup, payment flow and acceptance tests](docs/ABONNEMENTS-ORGANISATIONS.md)
+La vidéo suit trois personnes dans l’application. Les données sont fictives, les calculs sont réels et les temps d’attente sont raccourcis. Les légendes en français permettent de suivre la démonstration sans son.
 
-Clair lets organizations request proof of invoiced VAT or contractual royalties. A partner can respond with a free account. The browser keeps invoices and signing keys local, and the requester spends one control on the first successful verification. Anyone can verify the public `.clair` file without an account. [Funded requests and pilot tests](docs/PARCOURS-1.7.md) · [Royalty pilot](docs/PILOTE-REDEVANCES.md)
+| Repère | Ce que vous verrez                                                                                                             |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| 00:04  | Le demandeur invite un partenaire pour contrôler les redevances d’un produit à 3 %.                                            |
+| 00:29  | Le partenaire charge ses ventes, calcule **300,00 €** et transmet sa réponse gratuitement.                                     |
+| 00:52  | Le demandeur vérifie le résultat, accepte le montant et exporte la preuve.                                                     |
+| 01:10  | Un tiers sans compte vérifie la preuve et la compare à la référence de la demande.                                             |
+| 01:23  | Le demandeur exige une source signée pour la TVA. La facture et l’avoir donnent **19,10 €**.                                   |
+| 02:17  | Après deux vérifications, il reste deux contrôles sur quatre. L’administrateur consulte les forfaits annuels dans Stripe test. |
+
+## Qui paie le contrôle ?
+
+L’organisation demandeuse finance le contrôle. L’envoi réserve une unité de son forfait. **Seule la première vérification réussie dans le dossier consomme cette unité.** Le partenaire ne fournit aucune carte. La relecture et la vérification publique restent gratuites.
+
+## Essayer Clair
+
+Depuis la racine du dépôt, avec [Node.js 24.22.2](.node-version) et npm, installez les dépendances une fois puis lancez la démo.
+
+```powershell
+npm ci
+npm run demo:clair
+```
+
+Ouvrez [localhost:3003](http://localhost:3003) dans une fenêtre normale pour `gestion@example.test` et dans une fenêtre privée pour `partenaire@example.test`. Le terminal affiche le mot de passe temporaire et le dossier des exemples. Commencez par **Redevances sur ventes** et suivez le [guide pas à pas](docs/DEMO-CLAIR.md). Prévoyez une connexion pour le premier calcul.
+
+La démo inclut quatre contrôles et une source fictive déjà approuvée. Elle utilise une base en mémoire et fonctionne sans Stripe. **Ctrl+C** arrête le serveur. Chaque lancement crée une session indépendante.
+
+Pour présenter aussi les abonnements, [configurez Stripe test](docs/DEMO-CLAIR.md#présenter-les-abonnements-stripe) puis lancez `npm run demo:clair -- --stripe`. Le parcours de contrôle reste le même. La vidéo s’arrête au récapitulatif du forfait, avant le paiement.
+
+## Ce que la preuve permet de conclure
+
+| Contrôle                                 | Résultat et limites                                                                                                                                                                                              |
+| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Redevances](docs/PILOTE-REDEVANCES.md)  | Clair applique le taux du contrat aux ventes nettes du produit demandé. Le demandeur peut accepter une déclaration ou exiger une signature. Le taux et le montant peuvent révéler les ventes nettes.             |
+| [TVA facturée](docs/TVA.md)              | Clair vérifie la TVA des ventes diminuée de celle des avoirs sur un lot signé. Le calcul couvre les pièces prises en charge pour la période choisie et ne constitue pas une déclaration fiscale complète.        |
+| [Vérification publique](docs/OFFLINE.md) | Une preuve publique `.clair` permet de vérifier le calcul. Une référence reçue séparément permet de vérifier le lien avec la demande initiale. La vérification est aussi disponible hors ligne sous Windows x64. |
+
+Les factures, les lignes de vente et les clés privées restent sur l’appareil qui les traite. Le résultat public contient notamment des montants, la période et des identifiants. Une signature lie un lot à une clé approuvée. La source reste responsable de l’exhaustivité et de l’exactitude des données.
+
+## Installer et évaluer le pilote
+
+- [Demandes financées](docs/PARCOURS-1.7.md) · [Abonnements des organisations](docs/ABONNEMENTS-ORGANISATIONS.md) · [Comptes personnels](docs/BILLING.md)
+- [Essai avec deux organisations et vingt dossiers](docs/recette-2.0/README.md) · [Installation, sauvegarde et restauration](docs/recette-2.0/EXPLOITATION.md)
+- [Architecture](docs/ARCHITECTURE.md) · [Sources de confiance](docs/SOURCES.md) · [Sécurité](docs/SECURITY.md) · [Tests](docs/TESTING.md)
+
+La version 2.0 vise le pilote sur une installation partagée avec SQLite. La commande `npm run test:release` rejoue les contrôles avec des données synthétiques dans `data/release-2.0/`. Elle ne contacte aucun prestataire de paiement.
+
+<details>
+<summary>English technical notes, original VAT demo and developer setup</summary>
 
 The VAT demonstration uses fictional documents and a fictional issuer with real P-256 signatures and Noir / UltraHonk proofs. It is a prototype for testing and carries no tax authority approval. [VAT scope](docs/TVA.md) · [Client brief](docs/demo-tva/FICHE-CLIENT.md)
 
-https://github.com/user-attachments/assets/4ecc90e0-9916-4685-9508-9a67a781a3ff
-
-[Watch the VAT demo (MP4)](videos/2026-11-24/clair-tva-2026-11-24.mp4) · [Follow the walkthrough](docs/demo-tva/DEMONSTRATION.md)
+[Original VAT demo (MP4)](videos/2026-11-24/clair-tva-2026-11-24.mp4) · [Watch on GitHub](https://github.com/user-attachments/assets/4ecc90e0-9916-4685-9508-9a67a781a3ff) · [Follow the walkthrough](docs/demo-tva/DEMONSTRATION.md)
 
 ## The VAT case
 
@@ -37,7 +82,7 @@ The [recorded VAT run of 2 November 2026](docs/demo-tva/MESURES-2026-11-02.md) u
 
 **A valid calculation and an approved source are separate conclusions.** The proof checks the committed, normalized inputs and VAT arithmetic. The issuer signature and current registry establish whether the source is approved; the circuit cannot discover an invoice omitted before certification or decide whether the issuer's tax classification is true. In the documented revocation exercise, an administrator revokes the fictional `demo-tva` source and verifies the same file again: the ZK proof remains valid, while the combined verdict fails because provenance is no longer approved. This is implemented as separate `proofValid` and `valid` results in [the proof operation](zk/operations.mjs) and exercised by [the demo script](scripts/benchmark-vat-demo.mjs). An offline verifier uses its downloaded registry snapshot, so later revocations require a refreshed snapshot. [Offline trust model](docs/OFFLINE.md#confiance-et-validité)
 
-## Try it locally
+## Run the original VAT demo locally
 
 Prerequisites: Windows x64, Node.js **24.22.2** as pinned in [.node-version](.node-version), npm, and Playwright Chromium. From the repository root:
 
@@ -82,5 +127,7 @@ The suites exercise real and tampered proofs, VAT totals and omissions, source r
 For local use of the built app, run `npm run build` then `npm run preview`. `npm start` starts production mode and refuses demo billing; configure HTTPS `APP_URL`, Stripe and persistent `DB_PATH` first. The current SQLite and in memory controls target a single application process. Keep `.env`, `data/` and private exports out of Git. [Deployment and billing](docs/BILLING.md) · [Security and operations](docs/SECURITY.md)
 
 Noir and Barretenberg are pinned together for proof compatibility; see the [Noir examples](https://github.com/noir-lang/noir-examples) and [Barretenberg source](https://github.com/AztecProtocol/aztec-packages). Circom public parameters come from the [PSE Perpetual Powers of Tau ceremony](https://github.com/privacy-ethereum/perpetualpowersoftau#prepared-phase-2-files), with the checksum and trust assumption documented in [ENGINES.md](docs/ENGINES.md). [snarkjs documentation](https://github.com/iden3/snarkjs#readme) describes PLONK and experimental FFLONK. Circom and snarkjs are distributed under GPL-3.0; their licenses apply to distribution. The offline bundle also includes dependency and Node.js licenses. [Offline distribution](docs/OFFLINE.md)
+
+</details>
 
 </details>
