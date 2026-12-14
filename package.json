@@ -19,6 +19,8 @@
     "format:check": "prettier --check .",
     "test:e2e:built": "playwright test --config playwright.built.config.mjs --shard=1/2 && playwright test --config playwright.built.config.mjs --shard=2/2 --output=test-results/shard-2",
     "test:release": "node scripts/recette-2.0.mjs",
+    "stripe:demo": "node scripts/stripe-demo.mjs",
+    "demo:clair": "npm run build && node scripts/demo-clair.mjs",
     "db:backup": "node scripts/database-copy.mjs backup",
     "db:restore": "node scripts/database-copy.mjs restore",
     "build:offline": "node scripts/build-offline.mjs",
