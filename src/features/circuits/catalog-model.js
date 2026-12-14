@@ -1,6 +1,7 @@
-import { VAT_CONTROL } from '../../../shared/control-catalog.mjs';
+import { VAT_CONTROL, fundedControls } from '../../../shared/control-catalog.mjs';
 import { template, validateCircuit } from '../../../shared/circuit.mjs';
 import { ENGINE } from '../../../shared/engines.mjs';
+export const REQUEST_CATALOG = fundedControls;
 export const CIRCUIT_CATALOG = [
   {
     id: VAT_CONTROL.id,

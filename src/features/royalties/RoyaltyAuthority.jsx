@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, PageHeading } from '../../components/ui.jsx';
-import { JourneySteps } from '../../components/JourneySteps.jsx';
+import { ResponseHeader, PublicResponse } from '../account/FundedResponse.jsx';
 import { OperationProgress } from '../../components/OperationProgress.jsx';
 import { api } from '../../lib/api.js';
 import { download } from '../../lib/files.js';
@@ -20,8 +20,6 @@ import {
 
 const MAX_LOT_BYTES = 16 * 1024 * 1024;
 
-const day = (value) =>
-  value ? new Date(value + 'T00:00:00Z').toLocaleDateString('fr-FR', { timeZone: 'UTC' }) : '—';
 const euro = (cents) =>
   (cents / 100).toLocaleString('fr-FR', { style: 'currency', currency: 'EUR' });
 
@@ -267,27 +265,9 @@ export function RoyaltyAuthority({ requestId, onBack, onManageSources, onVerify 
       if (signed && !selectedIssuer)
         throw Error('La source approuvée convenue dans la demande est introuvable.');
       const issuerKeyHash = selectedIssuer ? await keyFingerprint(selectedIssuer.jwk) : undefined;
-      const requestContext = {
-        requestId: request.id,
-        revision: Number(request.revision),
-        organizationId: request.org_id,
-        partnerId: request.partner,
-        moduleId: request.module,
-        moduleVersion: Number(request.version),
-        periodStart: request.period_start,
-        periodEnd: request.period_end,
-        dueDate: request.due_date,
-        source: selectedIssuer
-          ? {
-              mode: 'signed',
-              issuerId: selectedIssuer.id,
-              keyHash: issuerKeyHash,
-              ownerId: request.partner,
-              independentRequired: false,
-            }
-          : { mode: 'declared' },
-        parameters: request.parameters,
-      };
+      const requestContext = request.request_context;
+      if (!requestContext || (signed && issuerKeyHash !== requestContext.source.keyHash))
+        throw Error('Le dossier ou sa source a changé. Contactez le demandeur.');
       const circuit = await getControl(request.module, request.version).requestCircuit({
         capacity,
         requestId: request.id,
@@ -341,24 +321,6 @@ export function RoyaltyAuthority({ requestId, onBack, onManageSources, onVerify 
     }
   }
 
-  async function deliver() {
-    setBusy(true);
-    setProgress('Transmission et contrôle de la réponse publique…');
-    setError('');
-    try {
-      setDelivery(
-        await api('/proofs', {
-          funding: { requestId: request.id, revision: request.revision },
-          envelope: proofEnvelope,
-        }),
-      );
-    } catch (cause) {
-      setError(cause.message);
-    } finally {
-      setBusy(false);
-      setProgress('');
-    }
-  }
   async function restoreLot(file) {
     if (!file) return;
     const current = ++token.current;
@@ -415,22 +377,29 @@ export function RoyaltyAuthority({ requestId, onBack, onManageSources, onVerify 
 
   return (
     <>
-      <PageHeading
-        title="Répondre à la demande de redevances"
-        desc="Importez vos pièces sur cet appareil. Les données détaillées et la clé privée ne sont jamais envoyées au serveur."
-        action={
-          <Button variant="secondary" onClick={onBack} disabled={busy}>
-            Retour aux demandes
-          </Button>
-        }
-      />
+      {(!request ||
+        request.state !== 'inProgress' ||
+        request.module !== 'royalties' ||
+        request.version !== 2) && (
+        <PageHeading
+          title="Répondre à la demande de redevances"
+          action={
+            <Button variant="secondary" onClick={onBack}>
+              Retour aux demandes
+            </Button>
+          }
+        />
+      )}
       {request && request.state !== 'inProgress' && (
         <p role="status">Ouvrez une demande acceptée et en cours pour préparer une réponse.</p>
       )}
       {loading && <p role="status">Chargement de la demande…</p>}
       {!loading && !request && (
         <section className="panel">
-          <p role="alert">Cette demande est introuvable ou n’est plus associée à votre compte.</p>
+          <p role="alert">
+            {' '}
+            {error || 'Cette demande est introuvable ou n’est plus associée à votre compte.'}
+          </p>
           <Button onClick={onBack}>Retour aux demandes</Button>
         </section>
       )}
@@ -444,26 +413,13 @@ export function RoyaltyAuthority({ requestId, onBack, onManageSources, onVerify 
         request.version === 2 &&
         request.state === 'inProgress' && (
           <>
-            <JourneySteps
-              steps={['Ajouter mes pièces', 'Calcul sur cet appareil', 'Réponse prête à relire']}
-              current={proofEnvelope ? 2 : result ? 1 : draft || confirmedEmpty ? 1 : 0}
+            <ResponseHeader
+              request={request}
+              back={onBack}
+              busy={busy}
+              step={delivery ? 3 : proofEnvelope ? 2 : result ? 1 : 0}
             />
             <section className="panel form-panel">
-              <h2>Demande financée par {request.organization}</h2>
-              <p>
-                Entreprise : <strong>{request.recipient_company || request.partner}</strong> · du{' '}
-                {day(request.period_start)} au {day(request.period_end)}
-              </p>
-              <p>
-                Produit demandé : <strong>{targetProduct}</strong> · contrat{' '}
-                {request.parameters.contractId}, version {request.parameters.contractVersion} · taux{' '}
-                {Number(request.parameters.rateBps) / 100} %.
-              </p>
-              <p className="notice">
-                {signed
-                  ? 'Une signature de la source approuvée convenue est exigée pour cette demande.'
-                  : 'Cette demande accepte une déclaration sans signature de source.'}
-              </p>
               {!closed && (
                 <p role="alert">
                   La période n’est pas encore clôturée. Vous pourrez préparer le lot après sa fin.
@@ -477,88 +433,15 @@ export function RoyaltyAuthority({ requestId, onBack, onManageSources, onVerify 
               {result ? (
                 <div className="result-panel">
                   {proofEnvelope ? (
-                    <>
-                      <h3>{delivery ? 'Réponse transmise' : 'Votre réponse est prête'}</h3>
-                      <p>
-                        Montant prouvé :{' '}
-                        <strong>
-                          {proofEnvelope.publicData.find((item) => item.id === 'royalty_negative')
-                            ?.value
-                            ? '−'
-                            : ''}
-                          {euro(
-                            proofEnvelope.publicData.find(
-                              (item) => item.id === 'royalty_amount_cents',
-                            )?.value ?? 0,
-                          )}
-                        </strong>
-                        {proofEnvelope.publicData.find((item) => item.id === 'royalty_negative')
-                          ?.value
-                          ? ' · régularisation en votre faveur'
-                          : ''}
-                      </p>
-                      <p className="help">
-                        Le demandeur verra le produit, le taux, la période, le contrat, le nombre de
-                        pièces et de lignes, le montant et la provenance. Le fichier identifie aussi
-                        la demande et les entreprises concernées. Les factures restent sur votre
-                        appareil.
-                      </p>
-                      <p>
-                        {signed ? 'Signature vérifiée' : 'Données déclarées'} ·{' '}
-                        {
-                          proofEnvelope.publicData.find((item) => item.id === 'document_count')
-                            ?.value
-                        }{' '}
-                        pièces ·{' '}
-                        {proofEnvelope.publicData.find((item) => item.id === 'line_count')?.value}{' '}
-                        lignes
-                      </p>
-                      {signed && (
-                        <p>
-                          Source {expectedIssuer?.name} · entreprise{' '}
-                          {proofEnvelope.royaltyManifest.companyId}. Le manifeste signé est joint à
-                          la preuve.
-                        </p>
-                      )}
-                      {delivery ? (
-                        <p role="status">
-                          Remise gratuite le {new Date(delivery.at).toLocaleString('fr-FR')}. Reçu{' '}
-                          {delivery.id}. {request.organization} peut maintenant vérifier le
-                          résultat.
-                        </p>
-                      ) : (
-                        <Button variant="full" disabled={busy} onClick={deliver}>
-                          Transmettre gratuitement à {request.organization}
-                        </Button>
-                      )}
-                      <Button
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() =>
-                          download(
-                            proofEnvelope,
-                            'reponse-redevances-' + request.id.slice(0, 8) + '.clair',
-                            {
-                              compact: true,
-                            },
-                          )
-                        }
-                      >
-                        Télécharger ma preuve publique
-                      </Button>
-                      {onVerify && (
-                        <Button
-                          variant="secondary"
-                          disabled={busy}
-                          onClick={() => onVerify(proofEnvelope)}
-                        >
-                          Vérifier ma preuve
-                        </Button>
-                      )}
-                      <p className="help">
-                        Demande liée : {request.id} · révision {request.revision}
-                      </p>
-                    </>
+                    <PublicResponse
+                      request={request}
+                      envelope={proofEnvelope}
+                      delivery={delivery}
+                      setDelivery={setDelivery}
+                      busy={busy}
+                      setBusy={setBusy}
+                      onVerify={onVerify}
+                    />
                   ) : (
                     <>
                       <h3>{signed ? 'Lot signé prêt' : 'Déclaration prête'}</h3>
@@ -577,7 +460,9 @@ export function RoyaltyAuthority({ requestId, onBack, onManageSources, onVerify 
                       </p>
                     </>
                   )}
-                  {busy && <OperationProgress message={progress || 'Calcul en cours…'} />}
+                  {busy && !proofEnvelope && (
+                    <OperationProgress message={progress || 'Calcul en cours…'} />
+                  )}
                   <details className="journey-details">
                     <summary>Conserver une copie privée du lot (avancé)</summary>
                     <p className="help">

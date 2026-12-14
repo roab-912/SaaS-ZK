@@ -52,8 +52,10 @@ export function VatStatement({ manifest, sales, credits, source, proved = false,
       <details className="journey-details">
         <summary>Contrôles et détails techniques</summary>
         <p className="help">
-          {circuit?.vat.programVersion === 2
-            ? 'Programme TVA v2 : l’unicité des identifiants de pièces est également imposée dans le circuit.'
+          {circuit?.vat.programVersion >= 2
+            ? 'Programme TVA v' +
+              circuit.vat.programVersion +
+              ' · Le circuit vérifie aussi que chaque pièce a un identifiant unique.'
             : 'Programme TVA initial : l’unicité des identifiants est contrôlée avant signature par la source ; le circuit garantit la conservation du lot signé.'}
         </p>
         {manifest.format === 'clair-vat-manifest/2' && (

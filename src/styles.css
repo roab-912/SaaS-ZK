@@ -3827,3 +3827,159 @@ button.workspace[aria-current='page'] {
     white-space: normal;
   }
 }
+
+/* The home page separates the three actions from the choice of control. */
+.control-actions,
+.control-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+.control-actions {
+  margin-bottom: 38px;
+}
+.control-actions button,
+.control-choices .template-card {
+  text-align: left;
+  min-width: 0;
+  border-radius: var(--radius);
+  line-height: 1.55;
+  font-size: 14px;
+}
+.control-primary {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  justify-items: start;
+  gap: 12px;
+  padding: 28px;
+  background: #155543;
+  color: #fff;
+  border: 1px solid #155543;
+}
+.control-primary:after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  height: 330px;
+  width: 330px;
+  right: -145px;
+  bottom: -160px;
+  border-radius: 50%;
+  background: repeating-radial-gradient(circle, #ffffff14 0 1px, transparent 2px 15px);
+}
+.control-primary strong {
+  font-size: clamp(20px, 2.1vw, 27px);
+  line-height: 1.2;
+}
+.control-primary span {
+  color: #e2f2e9;
+  max-width: 37ch;
+}
+.control-primary:hover {
+  background: #104334;
+}
+.control-primary svg:last-child {
+  justify-self: end;
+}
+.control-shortcuts {
+  display: grid;
+  grid-template-rows: 1fr 1fr;
+  gap: 14px;
+}
+.control-shortcuts button {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 22px;
+  border: 1px solid var(--line);
+  background: white;
+  color: var(--green);
+}
+.control-shortcuts span {
+  flex: 1;
+  color: var(--muted);
+}
+.control-shortcuts strong,
+.control-choices strong {
+  display: block;
+  color: var(--green);
+  font-size: 17px;
+  margin-bottom: 4px;
+}
+.control-shortcuts button:hover,
+.control-choices button:hover {
+  border-color: var(--green);
+}
+.control-choices {
+  margin-top: 15px;
+}
+.control-choices .template-card {
+  padding: 21px;
+  color: var(--muted);
+}
+.control-choices strong {
+  margin-top: 16px;
+}
+.response-context,
+.public-response {
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+}
+.response-context {
+  margin-bottom: 18px;
+}
+.response-context p,
+.public-response p {
+  margin: 8px 0;
+}
+.response-context a {
+  color: inherit;
+  text-decoration: underline;
+}
+.public-response pre {
+  white-space: pre-wrap;
+  word-break: break-all;
+  max-height: 14rem;
+  overflow: auto;
+  font-size: 12px;
+}
+.public-response .journey-summary h4 {
+  margin-top: 0;
+}
+.public-response .button.secondary {
+  margin: 8px 8px 0 0;
+}
+.public-response .journey-summary dd {
+  max-width: 100%;
+  min-width: 0;
+}
+:root[data-theme='dark'] .control-shortcuts button {
+  background: #182922;
+  color: var(--green);
+}
+@media (max-width: 760px) {
+  .control-actions,
+  .control-choices {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .control-actions {
+    margin-bottom: 26px;
+  }
+  .control-shortcuts button,
+  .control-primary {
+    padding: 18px;
+    gap: 12px;
+  }
+  .control-primary svg:last-child {
+    position: absolute;
+    top: 20px;
+    right: 18px;
+  }
+  .control-shortcuts strong,
+  .control-choices strong {
+    font-size: 16px;
+  }
+}

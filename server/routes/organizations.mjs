@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { getControl } from '../../shared/control-catalog.mjs';
+import { currentControl, getControl } from '../../shared/control-catalog.mjs';
 import { fail, input } from '../errors.mjs';
 import { createLimit } from '../security.mjs';
 
@@ -149,12 +149,12 @@ export function registerOrganizationRoutes(app, { repo, sessions, audit, config 
   });
   app.post(root + '/:org/drafts', (req, res) => {
     const data = input(() => draft.extend({ previousRequest: text.optional() }).parse(req.body));
-    getControl(data.module, data.version ?? (data.module === 'royalties' ? 2 : 1));
+    getControl(data.module, data.version ?? currentControl(data.module).version);
     res.status(201).json(repo.createControlDraft(req.params.org, req.user.id, data, Date.now()));
   });
   app.patch(root + '/:org/requests/:request/draft', (req, res) => {
     const data = input(() => draft.parse(req.body));
-    getControl(data.module, data.version ?? (data.module === 'royalties' ? 2 : 1));
+    getControl(data.module, data.version ?? currentControl(data.module).version);
     res.json(
       repo.updateControlDraft(req.params.org, req.params.request, req.user.id, data, Date.now()),
     );

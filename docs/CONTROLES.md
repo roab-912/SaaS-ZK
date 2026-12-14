@@ -1,6 +1,6 @@
-# Contrat des demandes de contrôle · 1.3.0
+# Contrat des demandes de contrôle · 1.7.0
 
-Le catalogue de [contrôles](../shared/control-catalog.mjs) identifie chaque règle par le couple identifiant/version. La TVA autonome continue à utiliser son programme Noir existant. Depuis 1.3, une demande financée fige et empreinte son contexte à l’envoi. Les circuits de demande TVA et Redevances ne contraignent pas encore cet identifiant : `requestCircuit` reste nul. Cette empreinte décrit les attentes du commanditaire ; elle ne certifie pas les données reçues et ne lie pas encore une preuve ZK à cette demande.
+Le [catalogue](../shared/control-catalog.mjs) identifie les règles par leur identifiant et leur version. Les modules financés TVA et Redevances sont tous deux en version 2. La création, l’invitation, le calcul et la vérification utilisent cette définition. Les anciennes demandes conservent leur contexte. Le contrôle [TVA autonome](TVA.md) conserve ses programmes historiques.
 
 ## Contexte partagé
 
@@ -8,7 +8,7 @@ Valider strictement la demande avec le schéma commun et les paramètres propres
 
 L’identifiant public de demande, sa révision, les deux entreprises, la période, l’échéance, le module et sa version, la politique de source et les paramètres métier sont tous engagés. Pour les redevances, inclure contrat, version du contrat, référence vendeur, taux en points de base et devise. Le calcul du pilote porte sur les ventes nettes HT moins avoirs éligibles, avec arrondi unique sur la période. Le traitement des soldes négatifs et la correspondance article/contrat restent à confirmer avec le premier client.
 
-En mode déclaré, le résultat désigne les données comme déclarées par le partenaire. En mode signé, la demande fige émetteur, empreinte de clé, propriétaire et exigence éventuelle d’indépendance. La vérification devra contrôler ces attentes contre une source de confiance configurée par les parties. Le rapprochement du contexte doit utiliser les attentes conservées par le commanditaire ou fournies séparément au tiers. Un hash calculé à partir du seul fichier reçu ne démontre ni sa concordance au dossier ni la véracité des données.
+En mode déclaré, le résultat désigne les données comme déclarées par le partenaire. En mode signé, la demande fige émetteur, empreinte de clé, propriétaire et exigence éventuelle d’indépendance. La vérification contrôle ces attentes contre une source de confiance configurée par les parties. Le rapprochement du contexte doit utiliser les attentes conservées par le commanditaire ou fournies séparément au tiers. Un hash calculé à partir du seul fichier reçu ne démontre ni sa concordance au dossier ni la véracité des données.
 
 ## Cycle du dossier
 
@@ -21,9 +21,9 @@ En mode déclaré, le résultat désigne les données comme déclarées par le p
 | Première vérification réussie à la demande du gestionnaire          | Vérifié          | Consommée        |
 | Déclin de l’invitation, annulation ou expiration avant vérification | Fermé avec motif | Libérée          |
 
-Le [modèle de transitions](../shared/control-lifecycle.mjs) exprime l’état cible d’une unité. L’envoi réserve maintenant le devis d’origine et crée l’invitation dans la même transaction que le contexte figé. L’acceptation, le déclin, l’annulation et l’expiration mettent à jour l’unité de manière idempotente. Le destinataire authentifié est rattaché à ce dossier, puis choisit l’entreprise concernée s’il est membre de plusieurs espaces. Le [pilote de redevances](PILOTE-REDEVANCES.md) relie la remise, les deux reçus et le débit à la première vérification réussie. La TVA conserve son parcours antérieur. L’import, le calcul local, les relectures et la vérification publique restent gratuits.
+Le [modèle de transitions](../shared/control-lifecycle.mjs) exprime l’état cible d’une unité. L’envoi réserve maintenant le devis d’origine et crée l’invitation dans la même transaction que le contexte figé. L’acceptation, le déclin, l’annulation et l’expiration mettent à jour l’unité de manière idempotente. Le destinataire authentifié est rattaché à ce dossier, puis choisit l’entreprise concernée s’il est membre de plusieurs espaces. Le [pilote de redevances](PILOTE-REDEVANCES.md) relie la remise, les deux reçus et le débit à la première vérification réussie. La [TVA financée](PARCOURS-1.7.md) suit le même cycle avec une clôture signée obligatoire. L’import, le calcul local, les relectures et la vérification publique restent gratuits.
 
-Pour les redevances, le rapport enregistre séparément le calcul cryptographique, la provenance (déclarée ou signature et approbation datée), et la concordance avec le contexte attendu (y compris « non évaluée » en vérification libre).
+Pour les deux contrôles, le rapport enregistre séparément le calcul cryptographique, la provenance (déclarée ou signature et approbation datée), et la concordance avec le contexte attendu (y compris « non évaluée » en vérification libre).
 
 ## Données présentes et prévues pour les lots suivants
 
@@ -37,6 +37,6 @@ Pour les redevances, le rapport enregistre séparément le calcul cryptographiqu
 
 ## Compatibilité et sauvegarde
 
-La migration 5 ajoute le contexte de demande, ses révisions et les invitations sans changer les enveloppes de preuve. Le corpus comprend les formats génériques `clair-proof/1` et `/2` (valeurs publiques), `/3` (attestations publiques), `/4` (attestations privées), ainsi que la famille TVA. Rejouer les tests des enveloppes et attestations sous `tests/shared/` et les vérifications TVA, y compris les exemples générés par `scripts/vat-demo-fixtures.mjs`.
+La version 1.7 utilise la base issue de la migration 6 du pilote sans nouvelle migration. Le corpus comprend les formats génériques `clair-proof/1` et `/2` (valeurs publiques), `/3` (attestations publiques), `/4` (attestations privées), ainsi que la famille TVA. Rejouer les tests des enveloppes et attestations sous `tests/shared/` et les vérifications TVA, y compris les exemples générés par `scripts/vat-demo-fixtures.mjs`.
 
 Avant une migration sur une installation, créer une copie cohérente de sa base avec l’API de sauvegarde SQLite, y compris les transactions validées dans le journal WAL. Ouvrir la copie en lecture seule et vérifier que `PRAGMA integrity_check` renvoie `ok`. Conserver cette copie hors Git, avec les protections de la base d’origine. Répéter cette opération sur l’instance concernée avant le futur changement de schéma.

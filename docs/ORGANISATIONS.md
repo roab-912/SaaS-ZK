@@ -1,4 +1,4 @@
-# Espaces organisation · 1.6.0
+# Espaces organisation · 1.7.0
 
 ## Accès et configuration pilote
 
@@ -7,6 +7,8 @@ Une personne connectée peut créer un espace d’organisation. Elle en devient 
 L’opérateur de Clair provisionne un devis à partir d’une organisation créée. La capacité, les entreprises partenaires distinctes, les modules, le numéro de devis et les dates restent enregistrés dans le même déploiement. L’administrateur de l’organisation confirme l’activation. Les devis identiques peuvent être rejoués sans duplication. Un devis différent ne peut pas réutiliser la même référence. Les périodes d’une organisation ne peuvent pas se chevaucher.
 
 Les identifiants d’entreprise partenaire sont des références propres à chaque organisation. Le même identifiant externe peut ainsi désigner une contrepartie différente dans un autre espace. Les lectures serveur repartent toujours de l’identifiant d’organisation et refusent les dossiers sans appartenance. Les administrateurs peuvent déclarer qu’une source de confiance existante est approuvée par leur organisation. Une rotation de sa clé retire l’approbation locale de l’ancienne clé jusqu’à nouvelle approbation.
+
+Les [deux parcours financés](PARCOURS-1.7.md) partagent leurs reçus et leur réservation. L’adresse du gestionnaire qui a envoyé la demande sert de contact d’aide dans le dossier accepté. Elle reste hors de la preuve publique.
 
 ## Données de pilote
 

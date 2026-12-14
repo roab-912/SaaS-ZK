@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { validateVatBinding } from '../../shared/vat.mjs';
 import { canonical } from '../../shared/canonical.mjs';
 import { validateRoyaltyCircuitBinding } from '../../shared/royalties-circuit.mjs';
 import { executeZkOperation } from '../../zk/operations.mjs';
@@ -27,16 +28,17 @@ export function registerWorkspaceRoutes(app, { repo, sessions, compiler }) {
     const data = funded.extend({ circuit: z.unknown() }).parse(req.body);
     const { row } = repo.prepareFunded({ ...data.funding, user: req.user.id });
     const circuit = input(() => validateCircuit(data.circuit));
+    const config = circuit.royalties ?? circuit.vat;
     if (
-      !circuit.royalties ||
-      circuit.royalties.requestContextHash !== row.context_hash ||
-      canonical(circuit.royalties.requestContext) !== canonical(JSON.parse(row.snapshot).context)
+      config?.requestContextHash !== row.context_hash ||
+      canonical(config.requestContext) !== canonical(JSON.parse(row.snapshot).context)
     )
       throw fail(409, 'Ce modèle ne correspond pas à la demande.');
     try {
-      await validateRoyaltyCircuitBinding(circuit);
+      if (circuit.vat) await validateVatBinding(circuit);
+      else await validateRoyaltyCircuitBinding(circuit);
     } catch {
-      throw fail(400, 'Modèle de redevances invalide.');
+      throw fail(400, 'Le modèle ne correspond pas au contrôle financé.');
     }
     res.json({ hash: await circuitHash(circuit), stored: false });
   });

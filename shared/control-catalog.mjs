@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { vatCircuit } from './vat.mjs';
+import { vatCircuit, buildFundedVatCircuit } from './vat.mjs';
 import { ROYALTY_LOT_FORMAT } from './royalties.mjs';
 import { canonical } from './canonical.mjs';
 import { buildRoyaltyCircuit } from './royalties-circuit.mjs';
@@ -28,6 +28,14 @@ export const VAT_CONTROL = Object.freeze({
   requestCircuit: null,
 });
 
+const fundedVat = Object.freeze({
+  ...VAT_CONTROL,
+  version: 2,
+  title: 'TVA facturée',
+  importGuide:
+    'Préparez le lot .clair signé par la source convenue ou vos factures et avoirs UBL à faire signer.',
+  requestCircuit: buildFundedVatCircuit,
+});
 const royaltiesV1 = Object.freeze({
   id: 'royalties',
   version: 1,
@@ -71,7 +79,13 @@ export function createControlCatalog(definitions) {
   };
 }
 
-export const getControl = createControlCatalog([VAT_CONTROL, royaltiesV1, royaltiesV2]);
+export const fundedControls = Object.freeze([fundedVat, royaltiesV2]);
+export const getControl = createControlCatalog([VAT_CONTROL, royaltiesV1, ...fundedControls]);
+export function currentControl(id) {
+  const control = fundedControls.find((item) => item.id === id);
+  if (!control) throw Error('Contrôle inconnu.');
+  return control;
+}
 
 export async function controlContextHash(raw, lookup = getControl) {
   const parsed = controlContextSchema.parse(raw);

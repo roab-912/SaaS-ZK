@@ -5,9 +5,14 @@ export function vatNoirSource(c, hash) {
   // Keep the original source byte-for-byte for descriptors without programVersion.
   // N strictly increasing identifiers selected from N active positions imply
   // N distinct positions, so the ordering necessarily covers the whole lot.
-  const orderInput = c.vat.programVersion === 2 ? `,order: [u32;${n}]` : '';
+  const orderInput = c.vat.programVersion >= 2 ? `,order: [u32;${n}]` : '';
+  // The circuit hash commits to the complete frozen request. Pin both public dates too.
+  const request = c.vat.requestContext;
+  const period = request
+    ? `assert(in_0==${request.periodStart.replaceAll('-', '')}); assert(in_1==${request.periodEnd.replaceAll('-', '')});\n `
+    : '';
   const unique =
-    c.vat.programVersion === 2
+    c.vat.programVersion >= 2
       ? ` let mut ids: [Field;${n}]=[0;${n}];
  for i in 0..${n} {ids[i]=metadata[i][0];}
  let mut previous: Field=0;
@@ -43,7 +48,7 @@ fn main(context: pub Field,result: pub bool,
  commitment: pub Field,company_hash: pub Field,
  blinding: Field,rows: [[u32;12];${n}],metadata: [[Field;3];${n}]${orderInput}) {
  assert(context==${contextField(hash)});
- assert(result);
+ ${period}assert(result);
  valid_date(in_0); valid_date(in_1); assert(in_0<=in_1);
  assert((in_2>=1) & (in_2<=${n}));
  assert((blinding!=0) & (company_hash!=0) & (commitment!=0));

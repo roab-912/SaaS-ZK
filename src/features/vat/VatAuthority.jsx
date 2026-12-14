@@ -8,6 +8,7 @@ import {
 } from '../../lib/ubl-files.js';
 import React, { useEffect, useRef, useState } from 'react';
 import { JourneySteps } from '../../components/JourneySteps.jsx';
+import { ResponseHeader } from '../account/FundedResponse.jsx';
 import { displayDate } from '../../lib/format.js';
 import { Button, PageHeading } from '../../components/ui.jsx';
 import { DateInput } from '../../components/DateInput.jsx';
@@ -15,7 +16,7 @@ import { api } from '../../lib/api.js';
 import { download } from '../../lib/files.js';
 import { launchProof } from '../../lib/zk-client.js';
 import { vatSummary, signVatUblBatch, vatMoney } from '../../../shared/vat.mjs';
-export function VatAuthority({ onBack, onReady, onManageSources }) {
+export function VatAuthority({ onBack, onReady, onManageSources, request }) {
   const now = new Date(),
     last = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 0)),
     first = new Date(Date.UTC(last.getUTCFullYear(), last.getUTCMonth(), 1));
@@ -23,8 +24,8 @@ export function VatAuthority({ onBack, onReady, onManageSources }) {
     [issuers, setIssuers] = useState([]),
     [issuerId, setIssuerId] = useState(''),
     [company, setCompany] = useState(''),
-    [start, setStart] = useState(first.toISOString().slice(0, 10)),
-    [end, setEnd] = useState(last.toISOString().slice(0, 10)),
+    [start, setStart] = useState(request?.period_start ?? first.toISOString().slice(0, 10)),
+    [end, setEnd] = useState(request?.period_end ?? last.toISOString().slice(0, 10)),
     [count, setCount] = useState('10'),
     [draft, setDraft] = useState(null),
     [documents, setDocuments] = useState(null),
@@ -48,7 +49,9 @@ export function VatAuthority({ onBack, onReady, onManageSources }) {
     api('/issuers')
       .then((rows) => {
         if (alive) {
-          const approved = rows.filter((i) => i.approved !== false);
+          const approved = rows.filter(
+            (i) => i.approved !== false && (!request || i.id === request.issuer_id),
+          );
           setIssuers(approved);
           setIssuerId(approved[0]?.id ?? '');
         }
@@ -64,7 +67,7 @@ export function VatAuthority({ onBack, onReady, onManageSources }) {
       run.current++;
       task.current?.cancel();
     };
-  }, []);
+  }, [request]);
   const clear = () => {
     setCompany('');
     setDocuments(null);
@@ -178,19 +181,31 @@ export function VatAuthority({ onBack, onReady, onManageSources }) {
   }
   return (
     <>
-      <PageHeading
-        title={onReady ? 'Préparer mes factures' : 'Certifier un relevé de factures'}
-        desc="Ajoutez vos factures, vérifiez le récapitulatif, puis faites signer le lot par une source de confiance."
-        action={
-          <Button variant="secondary" onClick={onBack} disabled={busy}>
-            {onReady ? 'Retour à la TVA' : 'Retour aux sources'}
-          </Button>
-        }
-      />
-      <JourneySteps
-        steps={['Mes factures', 'Signature', 'Ma preuve']}
-        current={result ? 2 : phase === 'import' ? 0 : 1}
-      />
+      {request ? (
+        <ResponseHeader
+          request={request}
+          step={0}
+          back={onBack}
+          backLabel="Retour au choix du lot"
+          busy={busy}
+        />
+      ) : (
+        <>
+          <PageHeading
+            title={onReady ? 'Préparer mes factures' : 'Certifier un relevé de factures'}
+            desc="Ajoutez vos factures, vérifiez le récapitulatif, puis faites signer le lot par une source de confiance."
+            action={
+              <Button variant="secondary" onClick={onBack} disabled={busy}>
+                {onReady ? 'Retour à la TVA' : 'Retour aux sources'}
+              </Button>
+            }
+          />
+          <JourneySteps
+            steps={['Mes factures', 'Signature', 'Ma preuve']}
+            current={result ? 2 : phase === 'import' ? 0 : 1}
+          />
+        </>
+      )}
       <section className="panel form-panel vat-authority">
         {error && (
           <div className="validation invalid" role="alert">
@@ -216,7 +231,7 @@ export function VatAuthority({ onBack, onReady, onManageSources }) {
                 <DateInput
                   aria-label="Début de période"
                   value={start}
-                  disabled={busy}
+                  disabled={busy || !!request}
                   onChange={change(setStart)}
                 />
               </label>
@@ -225,7 +240,7 @@ export function VatAuthority({ onBack, onReady, onManageSources }) {
                 <DateInput
                   aria-label="Fin de période"
                   value={end}
-                  disabled={busy}
+                  disabled={busy || !!request}
                   onChange={change(setEnd)}
                 />
               </label>
@@ -248,40 +263,46 @@ export function VatAuthority({ onBack, onReady, onManageSources }) {
               Sélectionnez les fichiers XML UBL exportés par votre logiciel de facturation. Vous
               pouvez en ajouter jusqu’à 500 ; ils restent sur votre appareil.
             </p>
-            <details className="journey-details">
-              <summary>Essayer avec des exemples</summary>
-              <label>
-                Nombre de factures d’exemple
-                <input
-                  aria-label="Nombre de pièces de démonstration"
-                  type="number"
-                  min="1"
-                  max="500"
-                  value={count}
+            {!request && (
+              <details className="journey-details">
+                <summary>Essayer avec des exemples</summary>
+                <label>
+                  Nombre de factures d’exemple
+                  <input
+                    aria-label="Nombre de pièces de démonstration"
+                    type="number"
+                    min="1"
+                    max="500"
+                    value={count}
+                    disabled={busy}
+                    onChange={(e) => setCount(e.target.value)}
+                  />
+                </label>
+                <Button
+                  variant="secondary"
                   disabled={busy}
-                  onChange={(e) => setCount(e.target.value)}
-                />
-              </label>
-              <Button
-                variant="secondary"
-                disabled={busy}
-                onClick={() => {
-                  try {
-                    downloadUblExamples(
-                      makeUblExamples({ count: Number(count), periodStart: start, periodEnd: end }),
-                    );
-                  } catch (e) {
-                    setError(e.message);
-                  }
-                }}
-              >
-                Télécharger des exemples UBL
-              </Button>
-              <p className="help">
-                Décompressez le ZIP téléchargé, puis sélectionnez ses fichiers XML ci-dessus. Ces
-                factures sont fictives.
-              </p>
-            </details>
+                  onClick={() => {
+                    try {
+                      downloadUblExamples(
+                        makeUblExamples({
+                          count: Number(count),
+                          periodStart: start,
+                          periodEnd: end,
+                        }),
+                      );
+                    } catch (e) {
+                      setError(e.message);
+                    }
+                  }}
+                >
+                  Télécharger des exemples UBL
+                </Button>
+                <p className="help">
+                  Décompressez le ZIP téléchargé, puis sélectionnez ses fichiers XML ci-dessus. Ces
+                  factures sont fictives.
+                </p>
+              </details>
+            )}
           </>
         )}
         {summary && (
@@ -356,7 +377,7 @@ export function VatAuthority({ onBack, onReady, onManageSources }) {
               <select
                 aria-label="Source émettrice TVA"
                 value={issuerId}
-                disabled={busy || loading}
+                disabled={busy || loading || !!request}
                 onChange={(e) => {
                   setIssuerId(e.target.value);
                   setKey('');

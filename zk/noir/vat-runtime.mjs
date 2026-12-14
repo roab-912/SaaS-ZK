@@ -87,7 +87,7 @@ export async function vatWitness(raw, capacity, programVersion = 2) {
       (_, i) => items[i]?.row.map(String) ?? Array(12).fill('0'),
     ),
     metadata: Array.from({ length: capacity }, (_, i) => items[i]?.metadata ?? Array(3).fill('0')),
-    ...(programVersion === 2
+    ...(programVersion >= 2
       ? {
           order: [
             ...items

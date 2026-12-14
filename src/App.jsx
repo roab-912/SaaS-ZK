@@ -3,7 +3,7 @@ import { AccountPage } from './features/account/AccountPage.jsx';
 import { ThemeControl } from './components/ThemeControl.jsx';
 import { SearchField } from './components/SearchField.jsx';
 import { matchesSearch } from './lib/search.js';
-import { VatPage } from './features/vat/VatPage.jsx';
+import { VatPage, VatResponse } from './features/vat/VatPage.jsx';
 import { VatAuthority } from './features/vat/VatAuthority.jsx';
 import { RoyaltyAuthority } from './features/royalties/RoyaltyAuthority.jsx';
 import React, { lazy, Suspense } from 'react';
@@ -56,6 +56,7 @@ const pageTitles = {
   account: 'Mon espace',
   organizations: 'Espaces organisation',
   received: 'Demandes reçues',
+  'vat-response': 'Répondre à la demande de TVA',
   'royalty-authority': 'Répondre à la demande de redevances',
   invitation: 'Votre demande de contrôle',
   circuits: 'Mes circuits',
@@ -118,6 +119,7 @@ function pageForLocation() {
     'vat',
     'attestation',
     'vat-authority',
+    'vat-response',
     'royalty-authority',
     'demo-tva',
   ].includes(view)
@@ -255,9 +257,12 @@ export function App() {
   const user = session.user,
     nav = (p, options = {}) => {
       const path =
-        p === 'royalty-authority' && options.requestId
-          ? '/?view=royalty-authority&request=' + encodeURIComponent(options.requestId)
-          : pathForPage(p);
+        ['vat-response', 'royalty-authority'].includes(p) && options.requestId
+          ? pathForPage(p) + '&request=' + encodeURIComponent(options.requestId)
+          : p === 'organizations' && options.module
+            ? pathForPage(p) + '&module=' + encodeURIComponent(options.module)
+            : pathForPage(p);
+      if (p === 'verify' && !options.keepProof) setVerifyFile(null);
       if (location.pathname.startsWith('/abonnement/')) {
         location.assign(path);
         return;
@@ -267,6 +272,16 @@ export function App() {
         history.pushState({}, '', path);
       setMobile(false);
     };
+  const openRequest = ({ module, version, requestId, state }) => {
+    if (
+      requestId &&
+      version === 2 &&
+      state === 'inProgress' &&
+      ['vat', 'royalties'].includes(module)
+    ) {
+      nav(module === 'vat' ? 'vat-response' : 'royalty-authority', { requestId });
+    } else nav('received');
+  };
   const needPaid = () => {
     if (!user) {
       setAuth('register');
@@ -331,7 +346,7 @@ export function App() {
   };
   const openVerify = (e) => {
     setVerifyFile(e);
-    nav('verify');
+    nav('verify', { keepProof: true });
   };
   const visibleCircuits = circuits.filter((c) =>
     matchesSearch(
@@ -643,15 +658,36 @@ export function App() {
               )}
               {page === 'organizations' &&
                 (user ? (
-                  <Organizations key={user.id} user={user} />
+                  <Organizations
+                    key={user.id}
+                    user={user}
+                    requestedModule={new URLSearchParams(location.search).get('module')}
+                  />
                 ) : (
-                  <Button onClick={() => nav('login')}>Se connecter</Button>
+                  <section className="panel account-panel">
+                    <h1>Demander un contrôle</h1>
+                    <p>
+                      Connectez-vous pour choisir votre organisation. Elle finance la vérification,
+                      votre partenaire répond gratuitement.
+                    </p>
+                    <Button onClick={() => setAuth('login')}>Se connecter</Button>
+                    <Button variant="secondary" onClick={() => setAuth('register')}>
+                      Créer un compte
+                    </Button>
+                  </section>
                 ))}
               {page === 'received' && (
                 <ReceivedRequests
                   user={user}
                   onAuthenticate={setAuth}
-                  onPrepareRoyalty={(requestId) => nav('royalty-authority', { requestId })}
+                  onOpenRequest={openRequest}
+                />
+              )}
+              {page === 'vat-response' && (
+                <VatResponse
+                  requestId={new URLSearchParams(location.search).get('request')}
+                  onBack={() => nav('received')}
+                  notify={notify}
                 />
               )}
               {page === 'royalty-authority' && (
@@ -667,14 +703,11 @@ export function App() {
                   credential={invitationCredential}
                   user={user}
                   onAuthenticate={setAuth}
-                  onAccepted={() => nav('received')}
+                  onAccepted={openRequest}
                 />
               )}
               {page === 'home' && (
-                <Dashboard
-                  {...{ start, nav, circuits, proofs, edit, prove }}
-                  usage={session.usage}
-                />
+                <Dashboard nav={nav} usage={user?.active ? session.usage : null} />
               )}
               {page === 'circuits' && (
                 <>
@@ -695,6 +728,7 @@ export function App() {
                     placeholder="Modèle, nom, description ou empreinte…"
                   />
                   <CircuitCatalog
+                    onRequest={(module) => nav('organizations', { module })}
                     onChoose={start}
                     pending={startingTemplate}
                     query={circuitQuery}
@@ -845,7 +879,7 @@ export function App() {
           onDone={async () => {
             await refresh();
             setAuth(null);
-            nav(invitationCredential ? 'invitation' : 'billing');
+            if (!['invitation', 'organizations', 'received'].includes(page)) nav('billing');
           }}
         />
       )}

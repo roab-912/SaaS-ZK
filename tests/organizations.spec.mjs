@@ -1,3 +1,4 @@
+import { ublFixture } from './helpers/ubl.mjs';
 import { royaltyFixture } from './helpers/royalties.mjs';
 import { expect, test } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
@@ -115,13 +116,16 @@ test('an invited supplier creates a free account and opens the requested dossier
   await expect(page.getByText(/Atelier Clair.*Maison Rive/)).toBeVisible();
 });
 
-test('free supplier delivers 300 EUR, payer verifies once and a visitor checks the public proof', async ({
+test('free supplier delivers 300 EUR and signed VAT, payer verifies once per request and a visitor checks both proofs', async ({
   page,
   browser,
 }) => {
-  test.setTimeout(300000);
+  test.setTimeout(420000);
+  page.setDefaultTimeout(20000);
   const payer = await browser.newPage();
   const visitor = await browser.newPage();
+  payer.setDefaultTimeout(20000);
+  visitor.setDefaultTimeout(20000);
   try {
     const post = async (target, path, data) => {
       const response = await target.request.post('http://localhost:3001' + path, {
@@ -135,8 +139,10 @@ test('free supplier delivers 300 EUR, payer verifies once and a visitor checks t
     const password = 'long-password-123';
     await post(payer, '/api/auth/register', { email: randomUUID() + '@example.test', password });
     await post(page, '/api/auth/register', { email: contact, password });
-    await post(payer, '/__test__/pilot', {});
-    await payer.goto('/?view=organizations');
+    const vat = await ublFixture(2, true);
+    await post(payer, '/__test__/pilot', { issuer: vat.issuers[0] });
+    await payer.goto('/');
+    await payer.getByRole('button', { name: /Redevances sur ventes/ }).click();
     const { lot } = await royaltyFixture();
     await payer.getByLabel('Entreprise partenaire (nom ou SIREN)').fill('Maison Rive');
     await payer.getByLabel('Adresse du contact invité').fill(contact);
@@ -149,10 +155,11 @@ test('free supplier delivers 300 EUR, payer verifies once and a visitor checks t
     await payer.getByText('Vérifier les informations avant l’envoi').click();
     await payer.getByRole('button', { name: /Envoyer la demande de contrôle/ }).click();
     const link = await payer.getByLabel(/Lien d’invitation/).inputValue();
+    await page.setViewportSize({ width: 390, height: 844 });
     await page.goto(link);
     await page.getByLabel('Nom de votre entreprise').fill('Maison Rive');
     await page.getByRole('button', { name: 'Accepter et ouvrir mon dossier' }).click();
-    await page.getByRole('button', { name: 'Répondre à la demande' }).click();
+    await expect(page.getByText('Contrôle pris en charge par Atelier Clair')).toBeVisible();
     const calls = [];
     page.on('request', (req) => {
       if (req.method() === 'POST' && req.url().includes('/api/'))
@@ -168,7 +175,11 @@ test('free supplier delivers 300 EUR, payer verifies once and a visitor checks t
       timeout: 150000,
     });
     await expect(page.getByText(/300,00/)).toBeVisible();
-    await page.getByRole('button', { name: /Transmettre gratuitement/ }).click();
+    await expect(page.getByText(/estimer les ventes nettes/)).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
+    await page.getByRole('button', { name: /Transmettre ma réponse/ }).click();
     await expect(page.getByRole('heading', { name: 'Réponse transmise' })).toBeVisible({
       timeout: 60000,
     });
@@ -202,6 +213,72 @@ test('free supplier delivers 300 EUR, payer verifies once and a visitor checks t
     });
     await payer.reload();
     await expect(payer.getByText('3 disponibles · 0 réservé · 1 consommé')).toBeVisible();
+    await waitForApiBudget(page.request, 65);
+    await payer.goto('/');
+    await payer.getByRole('button', { name: /TVA facturée/ }).press('Enter');
+    const form = payer.getByRole('form', { name: 'Préparer un contrôle' });
+    await expect(form.getByLabel('Quel contrôle souhaitez-vous demander ?')).toHaveValue('vat');
+    await form.getByLabel('Entreprise partenaire (nom ou SIREN)').fill(vat.manifest.companyId);
+    await form.getByLabel('Adresse du contact invité').fill(contact);
+    await form.getByLabel('Début de la période').fill(vat.manifest.periodStart);
+    await form.getByLabel('Fin de la période').fill(vat.manifest.periodEnd);
+    await form.getByLabel('Source attendue').selectOption(vat.manifest.issuerId);
+    await form.getByRole('button', { name: 'Enregistrer le brouillon' }).click();
+    await payer.getByText('Vérifier les informations avant l’envoi').click();
+    await payer.getByRole('button', { name: /Envoyer la demande de contrôle/ }).click();
+    const vatLink = await payer.getByLabel(/Lien d’invitation/).inputValue();
+    await page.goto('/espace-personnel');
+    await page.goto(vatLink);
+    await page.getByLabel('Nom de votre entreprise').fill(vat.manifest.companyId);
+    await page.getByRole('button', { name: 'Accepter et ouvrir mon dossier' }).press('Enter');
+    await expect(page.getByRole('heading', { name: 'TVA facturée' })).toBeVisible();
+    await expect(page.getByText('Contrôle pris en charge par Atelier Clair')).toBeVisible();
+    const input = page.getByLabel('Reprendre avec un lot préparé');
+    await input.setInputFiles({
+      name: 'incorrect.clair',
+      mimeType: 'application/json',
+      buffer: Buffer.from('{}'),
+    });
+    await expect(page.getByRole('alert')).toContainText('lot de factures signé');
+    await input.setInputFiles({
+      name: 'cloture.clair',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(vat.batch)),
+    });
+    await page.getByRole('button', { name: 'Calculer ma réponse' }).press('Enter');
+    await expect(page.getByRole('heading', { name: 'Votre réponse est prête' })).toBeVisible({
+      timeout: 150000,
+    });
+    await expect(page.getByText('TVA des ventes', { exact: true })).toBeVisible();
+    await expect(page.getByText('TVA des avoirs', { exact: true })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      390,
+    );
+    await page.getByRole('button', { name: 'Transmettre ma réponse' }).press('Enter');
+    await expect(page.getByRole('heading', { name: 'Réponse transmise' })).toBeVisible({
+      timeout: 60000,
+    });
+    const transmitted = JSON.stringify(calls);
+    for (const text of ['netCents', '<Invoice', vat.batch.blinding, '/api/billing'])
+      expect(transmitted).not.toContain(text);
+    expect(await (await page.request.get('/api/circuits')).json()).toEqual([]);
+    expect(await (await page.request.get('/api/proofs')).json()).toEqual([]);
+    await payer.reload();
+    await expect(payer.getByText('2 disponibles · 1 réservé · 1 consommé')).toBeVisible();
+    await payer.getByRole('button', { name: 'Vérifier le résultat · 1 contrôle' }).click();
+    await expect(payer.getByText('2 disponibles · 0 réservé · 2 consommés')).toBeVisible({
+      timeout: 60000,
+    });
+    await expect(payer.getByText(/Calcul vérifié sur les données signées/)).toBeVisible();
+    await payer.getByLabel('Filtrer par partenaire').fill(vat.manifest.companyId);
+    const vatDownload = payer.waitForEvent('download');
+    await payer.getByRole('button', { name: 'Télécharger la preuve publique' }).click();
+    await visitor.reload();
+    await visitor.getByLabel('Fichier de preuve').setInputFiles(await (await vatDownload).path());
+    await visitor.getByRole('button', { name: 'Vérifier la preuve', exact: true }).click();
+    await expect(visitor.getByText('Preuve valide', { exact: true })).toBeVisible({
+      timeout: 60000,
+    });
   } finally {
     await payer.close();
     await visitor.close();

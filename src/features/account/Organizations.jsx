@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { api } from '../../lib/api.js';
 import { Button, PageHeading } from '../../components/ui.jsx';
-import { getControl } from '../../../shared/control-catalog.mjs';
+import { getControl, currentControl } from '../../../shared/control-catalog.mjs';
 import { CopyButton } from '../../components/CopyButton.jsx';
+import { vatMoney } from '../../../shared/vat.mjs';
 import { download } from '../../lib/files.js';
 import { ReceiptHistory } from './ControlRequests.jsx';
 
@@ -57,11 +58,20 @@ function ActionForm({ title, children, submitLabel, onSave }) {
   );
 }
 
-function ControlDraftComposer({ period, issuers, initial, organizationName, onSave, onCancel }) {
-  const [module, setModule] = useState(initial?.module ?? period.modules[0]);
-  const [controlVersion, setControlVersion] = useState(
-    initial?.version ?? ((initial?.module ?? period.modules[0]) === 'royalties' ? 2 : 1),
+function ControlDraftComposer({
+  period,
+  requestedModule,
+  issuers,
+  initial,
+  organizationName,
+  onSave,
+  onCancel,
+}) {
+  const [module, setModule] = useState(
+    initial?.module ??
+      (period.modules.includes(requestedModule) ? requestedModule : period.modules[0]),
   );
+  const controlVersion = currentControl(module).version;
   const [sourceMode, setSourceMode] = useState(
     module === 'vat' ? 'signed' : (initial?.source_mode ?? 'declared'),
   );
@@ -132,7 +142,10 @@ function ControlDraftComposer({ period, issuers, initial, organizationName, onSa
       onSubmit={submit}
     >
       <h3>{initial ? 'Modifier le brouillon' : 'Préparer un contrôle'}</h3>
-      <p>Enregistrer un brouillon ne réserve aucun contrôle et ne consomme aucune capacité.</p>
+      <p>Vérifiez votre brouillon avant l’envoi. Aucun contrôle ne sera réservé à cette étape.</p>
+      {initial?.version === 1 && (
+        <p role="status">Enregistrez le brouillon pour le mettre à jour avec le modèle financé.</p>
+      )}
       <label>
         Quel contrôle souhaitez-vous demander ?
         <select
@@ -141,14 +154,13 @@ function ControlDraftComposer({ period, issuers, initial, organizationName, onSa
           onChange={(event) => {
             const next = event.target.value;
             setModule(next);
-            setControlVersion(next === 'royalties' ? 2 : 1);
             setSourceMode(next === 'vat' ? 'signed' : 'declared');
-            setDocuments(getControl(next, next === 'royalties' ? 2 : 1).importGuide);
+            setDocuments(currentControl(next).importGuide);
           }}
         >
           {period.modules.map((id) => (
             <option key={id} value={id}>
-              {getControl(id, 1).title}
+              {currentControl(id).title}
             </option>
           ))}
         </select>
@@ -248,6 +260,12 @@ function ControlDraftComposer({ period, issuers, initial, organizationName, onSa
       {sourceMode === 'signed' && (
         <label>
           Source attendue
+          {!issuers.length && (
+            <span role="status">
+              Une source approuvée doit signer le lot. Demandez à l’administrateur de{' '}
+              {organizationName} d’en ajouter une dans « Gérer les membres et les sources ».
+            </span>
+          )}
           <select name="issuer" defaultValue={initial?.issuer_id ?? ''} required>
             <option value="">Choisir une source approuvée</option>
             {issuers.map((issuer) => (
@@ -326,9 +344,15 @@ function ManagerReview({ request, base, save }) {
               style: 'currency',
               currency: 'EUR',
             })}{' '}
-            · redevances
+            · {getControl(request.module, request.version).title}
           </h4>
           <p>
+            {request.module === 'vat' && (
+              <span>
+                {report.invoiceCount} pièces · TVA des ventes {vatMoney(report.salesCents)} · TVA
+                des avoirs {vatMoney(report.creditCents)}.{' '}
+              </span>
+            )}
             {report.sourceMode === 'signed'
               ? 'Calcul vérifié sur les données signées par ' + report.issuerId
               : 'Calcul vérifié sur les données déclarées'}
@@ -374,8 +398,17 @@ function ManagerReview({ request, base, save }) {
   );
 }
 
-function Workspace({ org, name, issuers }) {
+function Workspace({ org, name, issuers, requestedModule }) {
   const base = '/organizations/' + org;
+  const [summaryId, setSummaryId] = useState('');
+  useEffect(() => {
+    if (!summaryId) return;
+    const target = document.getElementById('review-' + summaryId);
+    if (target) {
+      target.focus();
+      setSummaryId('');
+    }
+  }, [summaryId]);
   const [partner, setPartner] = useState('');
   const [state, setState] = useState('');
   const [data, setData] = useState(null),
@@ -392,12 +425,15 @@ function Workspace({ org, name, issuers }) {
     return () => controller.abort();
   }, [base]);
   async function save(path, body, method) {
-    await api(base + path, body, method);
+    const saved = await api(base + path, body, method);
     setData(await api(base));
     if (path.endsWith('/verify') && state === 'awaitingVerification') setState('verified');
-    if (path === '/drafts') {
+    if (path === '/drafts' || path.endsWith('/draft')) {
       setState('');
       setPartner('');
+      setInvitationLink('');
+      setMessage('');
+      setSummaryId(saved.id);
     }
   }
   async function send(requestId) {
@@ -442,7 +478,7 @@ function Workspace({ org, name, issuers }) {
       );
     }
   }
-  if (error) return <p role="alert">{error}</p>;
+  if (error && !data) return <p role="alert">{error}</p>;
   if (!data) return <p role="status">Ouverture de l’espace…</p>;
   const today = new Date().toISOString().slice(0, 10);
   const period = data.periods.find((p) => p.activated_at && p.starts <= today && today <= p.ends);
@@ -467,7 +503,7 @@ function Workspace({ org, name, issuers }) {
         <section className="panel" key={p.id} aria-label={'Devis ' + p.quote}>
           <h3>Devis {p.quote}</h3>
           <p>
-            Du {p.starts} au {p.ends} · {p.modules.map((m) => getControl(m, 1).title).join(' et ')}
+            Du {p.starts} au {p.ends} · {p.modules.map((m) => currentControl(m).title).join(' et ')}
           </p>
           <p>
             {countLabel(p.available, 'disponible')} · {countLabel(p.reserved, 'réservé')} ·{' '}
@@ -492,8 +528,15 @@ function Workspace({ org, name, issuers }) {
           )}
         </section>
       ))}
+      {period && requestedModule && !period.modules.includes(requestedModule) && (
+        <p role="alert">
+          Ce devis ne couvre pas ce contrôle. Choisissez une autre organisation ou un contrôle
+          disponible.
+        </p>
+      )}
       {period && (
         <ControlDraftComposer
+          requestedModule={requestedModule}
           period={period}
           issuers={data.sources}
           organizationName={name}
@@ -562,10 +605,17 @@ function Workspace({ org, name, issuers }) {
                 <p>
                   Du {r.period_start} au {r.period_end} · Remise au plus tard le {r.due_date}
                 </p>
-                {r.state === 'inProgress' && <p>En attente de la réponse du partenaire.</p>}
+                {r.state === 'inProgress' && r.version !== 1 && (
+                  <p>En attente de la réponse du partenaire.</p>
+                )}
+                {r.version === 1 && ['inProgress', 'invited'].includes(r.state) && (
+                  <p>
+                    Cette ancienne invitation ne permet pas la remise financée. Annulez-la pour
+                    libérer la réservation et préparez une nouvelle demande.
+                  </p>
+                )}
                 {r.delivery && <ManagerReview request={r} base={base} save={save} />}
                 {period &&
-                  r.module === 'royalties' &&
                   r.version === 2 &&
                   ['verified', 'awaitingVerification', 'cancelled', 'expired', 'declined'].includes(
                     r.state,
@@ -601,12 +651,20 @@ function Workspace({ org, name, issuers }) {
                       />
                     </details>
                     <details>
-                      <summary>Vérifier les informations avant l’envoi</summary>
+                      <summary id={'review-' + r.id}>
+                        Vérifier les informations avant l’envoi
+                      </summary>
+                      {r.version === 1 && (
+                        <p role="alert">
+                          Modifiez et enregistrez ce brouillon pour utiliser le contrôle financé
+                          actuel.
+                        </p>
+                      )}
                       <p>
                         Financeur : {name}. Le contrôle sera réservé sur le devis {period.quote} à
                         l’envoi. La réponse sera gratuite pour {r.contact}.
                       </p>
-                      {r.module === 'royalties' && r.version === 2 && (
+                      {r.version === 2 && (
                         <p>
                           Remise jusqu’au {r.due_date} inclus. Vous disposerez de 30 jours après la
                           remise pour vérifier le résultat, au plus tard le{' '}
@@ -620,7 +678,15 @@ function Workspace({ org, name, issuers }) {
                         Informations visibles dans le résultat :{' '}
                         {describeFields(getControl(r.module, r.version).publicFields)}.
                       </p>
-                      <Button disabled={period.available < 1} onClick={() => send(r.id)}>
+                      {r.module === 'royalties' && r.parameters.rateBps > 0 && (
+                        <p>
+                          Le taux et le montant permettent d’estimer les ventes nettes du produit.
+                        </p>
+                      )}
+                      <Button
+                        disabled={period.available < 1 || r.version === 1}
+                        onClick={() => send(r.id)}
+                      >
                         {r.previous_request
                           ? 'Confirmer la nouvelle demande · réserver 1 contrôle'
                           : 'Envoyer la demande de contrôle · réserver 1 contrôle'}
@@ -633,7 +699,7 @@ function Workspace({ org, name, issuers }) {
                     Relancer avec un nouveau lien
                   </Button>
                 )}
-                {r.module === 'royalties' && r.context_hash && r.state !== 'draft' && (
+                {r.version === 2 && r.context_hash && r.state !== 'draft' && (
                   <details>
                     <summary>Comparer une preuve à cette demande (facultatif)</summary>
                     <p className="help">
@@ -727,7 +793,7 @@ function Workspace({ org, name, issuers }) {
   );
 }
 
-export function Organizations({ user }) {
+export function Organizations({ user, requestedModule }) {
   const [organizations, setOrganizations] = useState([]),
     [issuers, setIssuers] = useState([]),
     [selected, select] = useState(''),
@@ -772,6 +838,7 @@ export function Organizations({ user }) {
       {selected && (
         <Workspace
           key={selected + '-' + revision}
+          requestedModule={requestedModule}
           org={selected}
           name={organizations.find((o) => o.id === selected)?.name}
           issuers={issuers}
@@ -839,7 +906,7 @@ export function Organizations({ user }) {
             {['vat', 'royalties'].map((m) => (
               <label className="organization-module-choice" key={m}>
                 <input type="checkbox" name="modules" value={m} />
-                {getControl(m, 1).title}
+                {currentControl(m).title}
               </label>
             ))}
           </ActionForm>

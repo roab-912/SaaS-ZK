@@ -37,12 +37,16 @@ const runtime = await startServer({
           ends: new Date(now).toISOString().slice(0, 10),
           units: 4,
           seats: 3,
-          modules: ['royalties'],
+          modules: ['royalties', 'vat'],
         },
         user,
         now,
       );
       repo.activatePilot(id, period, user, now);
+      if (req.body.issuer) {
+        repo.saveIssuer(req.body.issuer);
+        repo.setOrganizationSource(id, req.body.issuer.id, true);
+      }
       res.json({ id });
     });
     app.use(instance.app);

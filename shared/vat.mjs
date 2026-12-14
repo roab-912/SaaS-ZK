@@ -8,6 +8,7 @@ import {
 import { z } from 'zod';
 import { ENGINE } from './engines.mjs';
 import { keyFingerprint, publicKeySchema } from './attestations.mjs';
+import { controlContextSchema, hashControlContext } from './control-context.mjs';
 function isDate(n) {
   const s = String(n);
   const d = new Date(s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6, 8) + 'T00:00:00Z');
@@ -21,6 +22,7 @@ function isDate(n) {
 
 export const VAT_FORMAT = 'clair-vat-batch/1';
 export const VAT_PROOF_FORMAT = 'clair-proof/vat-1';
+export const FUNDED_VAT_PROOF_FORMAT = 'clair-proof/vat-2';
 export const VAT_RATES = [0, 210, 550, 1000, 2000];
 export const VAT_CAPACITIES = [10, 50, 100, 250, 500];
 export const VAT_FIELD =
@@ -121,13 +123,66 @@ export const vatBatchSchema = z.discriminatedUnion('format', [
     documents: vatDocumentsSchema,
   }),
 ]);
-export const vatConfigSchema = z
+const standaloneVatSchema = z
   .object({
     capacity: z.number().refine((v) => VAT_CAPACITIES.includes(v)),
     // Absence identifies the original program; never upgrade old proofs implicitly.
     programVersion: z.literal(2).optional(),
   })
   .strict();
+const fundedVatSchema = standaloneVatSchema.extend({
+  programVersion: z.literal(3),
+  requestContextHash: z.string().regex(/^[a-f0-9]{64}$/),
+  requestContext: controlContextSchema
+    .extend({
+      moduleId: z.literal('vat'),
+      moduleVersion: z.literal(2),
+      periodStart: isoDay,
+      periodEnd: isoDay,
+      parameters: z.strictObject({ currency: z.literal('EUR') }),
+    })
+    .refine(
+      (c) =>
+        c.periodStart <= c.periodEnd &&
+        c.periodEnd <= c.dueDate &&
+        c.source.mode === 'signed' &&
+        c.source.ownerId === c.partnerId &&
+        !c.source.independentRequired,
+      'La TVA financée exige une période valide et la source signataire convenue.',
+    ),
+});
+export const vatConfigSchema = z.union([standaloneVatSchema, fundedVatSchema]);
+
+export async function buildFundedVatCircuit({ capacity, requestContext, requestContextHash }) {
+  const vat = fundedVatSchema.parse({
+    capacity,
+    programVersion: 3,
+    requestContext,
+    requestContextHash,
+  });
+  const circuit = { ...vatCircuit(capacity), vat };
+  await validateVatBinding(circuit);
+  return circuit;
+}
+
+export async function validateVatBinding(circuit) {
+  const { requestContext, requestContextHash } = circuit.vat;
+  if (requestContext && (await hashControlContext(requestContext)) !== requestContextHash)
+    throw Error('L’empreinte ne correspond pas à la demande de TVA.');
+}
+
+export function matchVatManifest(vat, manifest) {
+  const context = vat.requestContext;
+  if (!context) return;
+  if (manifest.format !== 'clair-vat-manifest/2')
+    throw Error('Utilisez la clôture signée qui inclut les pièces UBL.');
+  if (manifest.periodStart !== context.periodStart || manifest.periodEnd !== context.periodEnd)
+    throw Error('La période du relevé ne correspond pas à la demande de TVA.');
+  if (manifest.issuerId !== context.source.issuerId || manifest.keyHash !== context.source.keyHash)
+    throw Error(
+      'La signature doit provenir de la source et de la clé convenues pour cette demande.',
+    );
+}
 export const vatInputs = () =>
   [
     { id: 'period_start', label: 'Début de période', type: 'date' },
@@ -152,7 +207,10 @@ export function vatCircuit(capacity = 500, programVersion = 2) {
   };
 }
 export function validateVatCircuit(c) {
-  const expected = vatCircuit(c.vat.capacity, c.vat.programVersion ?? 1);
+  const expected = vatCircuit(
+    c.vat.capacity,
+    c.vat.programVersion === 3 ? 2 : (c.vat.programVersion ?? 1),
+  );
   if (c.name !== expected.name || c.description !== expected.description)
     throw Error('Le descripteur du programme TVA est fixe.');
   if (
