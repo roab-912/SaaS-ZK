@@ -1,4 +1,4 @@
-# Espaces organisation · 1.3.0
+# Espaces organisation · 1.6.0
 
 ## Accès et configuration pilote
 
@@ -18,7 +18,7 @@ Les événements de membership, d’approbation de source et de cycle de vie d�
 
 ## Migration et sauvegardes
 
-Les migrations 4 et 5 sont additives et idempotentes. La migration 5 ajoute le contexte de demande, les révisions figées et les invitations, sans modifier les lignes des comptes, sessions, circuits, preuves ou réservations personnelles. Les clés étrangères imposent le rattachement des membres, partenaires et destinataires aux bons espaces. La base réelle exige une sauvegarde cohérente hors dépôt avant chaque migration et une restauration vérifiée.
+Les migrations 4 à 6 sont additives et idempotentes. La migration 6 ajoute une date limite de vérification, un lien vers la demande précédente et les tables de remise et de suivi humain du [pilote redevances](PILOTE-REDEVANCES.md). La migration 5 ajoute le contexte de demande, les révisions figées et les invitations, sans modifier les lignes des comptes, sessions, circuits, preuves ou réservations personnelles. Les clés étrangères imposent le rattachement des membres, partenaires et destinataires aux bons espaces. La base réelle exige une sauvegarde cohérente hors dépôt avant chaque migration et une restauration vérifiée.
 
 ## Validation de la version
 

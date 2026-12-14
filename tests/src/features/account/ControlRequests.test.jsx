@@ -136,3 +136,28 @@ test('a recipient opens the guided redevance import only for an accepted 1.4 req
     .click(await screen.findByRole('button', { name: 'Répondre à la demande' }));
   expect(onPrepareRoyalty).toHaveBeenCalledWith('royalty-request');
 });
+
+test('a free recipient reads the dated receipt and answers a clarification without a new proof', async () => {
+  const row = {
+    ...preview,
+    revision: 2,
+    state: 'verified',
+    period_start: preview.periodStart,
+    period_end: preview.periodEnd,
+    due_date: preview.dueDate,
+    delivery: { at: Date.now(), id: 'delivery-id', sourceMode: 'declared', proofHash: 'abc' },
+    reviews: [{ action: 'clarify', message: 'Confirmer la référence ?', at: Date.now() }],
+  };
+  api.mockImplementation(async (path) => (path === '/received-requests' ? [row] : []));
+  render(<ReceivedRequests user={{ id: 'recipient' }} />);
+  const user = userEvent.setup();
+  await user.click(await screen.findByText('Consulter le reçu de remise'));
+  expect(screen.getByText(/delivery-id/)).toBeVisible();
+  await user.type(screen.getByLabelText(/Précision à envoyer/), 'Confirmée');
+  await user.click(screen.getByRole('button', { name: 'Répondre gratuitement' }));
+  expect(api).toHaveBeenCalledWith('/received-requests/' + id + '/reply', {
+    revision: 2,
+    message: 'Confirmée',
+  });
+  expect(screen.queryByText('Répondre à la demande')).toBeNull();
+});

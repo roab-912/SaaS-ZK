@@ -21,9 +21,9 @@ En mode déclaré, le résultat désigne les données comme déclarées par le p
 | Première vérification réussie à la demande du gestionnaire          | Vérifié          | Consommée        |
 | Déclin de l’invitation, annulation ou expiration avant vérification | Fermé avec motif | Libérée          |
 
-Le [modèle de transitions](../shared/control-lifecycle.mjs) exprime l’état cible d’une unité. L’envoi réserve maintenant le devis d’origine et crée l’invitation dans la même transaction que le contexte figé. L’acceptation, le déclin, l’annulation et l’expiration mettent à jour l’unité de manière idempotente. Le destinataire authentifié est rattaché à ce dossier, puis choisit l’entreprise concernée s’il est membre de plusieurs espaces. La remise, les reçus de vérification et la consommation après verdict restent à raccorder aux circuits et services des jalons suivants. L’import, le calcul local, les relectures et la vérification publique restent gratuits.
+Le [modèle de transitions](../shared/control-lifecycle.mjs) exprime l’état cible d’une unité. L’envoi réserve maintenant le devis d’origine et crée l’invitation dans la même transaction que le contexte figé. L’acceptation, le déclin, l’annulation et l’expiration mettent à jour l’unité de manière idempotente. Le destinataire authentifié est rattaché à ce dossier, puis choisit l’entreprise concernée s’il est membre de plusieurs espaces. Le [pilote de redevances](PILOTE-REDEVANCES.md) relie la remise, les deux reçus et le débit à la première vérification réussie. La TVA conserve son parcours antérieur. L’import, le calcul local, les relectures et la vérification publique restent gratuits.
 
-Le rapport présentera séparément le calcul cryptographique, la provenance (déclarée ou signature et approbation datée), et la concordance avec le contexte attendu (y compris « non évaluée » en vérification libre).
+Pour les redevances, le rapport enregistre séparément le calcul cryptographique, la provenance (déclarée ou signature et approbation datée), et la concordance avec le contexte attendu (y compris « non évaluée » en vérification libre).
 
 ## Données présentes et prévues pour les lots suivants
 

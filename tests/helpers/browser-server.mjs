@@ -24,6 +24,27 @@ const runtime = await startServer({
       );
       res.json({ ok: true });
     });
+    app.post('/__test__/pilot', express.json(), sessions.attach, (req, res) => {
+      if (req.headers.origin !== instance.config.appUrl || !req.user) return res.sendStatus(403);
+      const user = req.user.id,
+        now = Date.now();
+      const { id } = repo.createOrganization('Atelier Clair', user);
+      const period = repo.grantPilot(
+        id,
+        {
+          quote: 'Devis A',
+          starts: '2026-01-01',
+          ends: new Date(now).toISOString().slice(0, 10),
+          units: 4,
+          seats: 3,
+          modules: ['royalties'],
+        },
+        user,
+        now,
+      );
+      repo.activatePilot(id, period, user, now);
+      res.json({ id });
+    });
     app.use(instance.app);
     return { ...instance, app };
   },

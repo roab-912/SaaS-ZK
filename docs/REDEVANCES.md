@@ -1,6 +1,6 @@
 # Préparer un lot de redevances
 
-La version 1.5 calcule la redevance sur le lot privé préparé en version 1.4. Depuis sa demande acceptée, le répondant importe ses pièces ou reprend un lot préparé, puis choisit « Calculer ma réponse ». Il relit le montant avant de télécharger la preuve à transmettre.
+Depuis une demande acceptée, le répondant importe ses pièces ou reprend un lot préparé, puis choisit « Calculer ma réponse ». Clair génère et vérifie la preuve localement. Le répondant relit les informations publiques et choisit « Transmettre gratuitement ». Le fichier privé reste sur son appareil. Le [pilote financé](PILOTE-REDEVANCES.md) décrit les reçus, la vérification et les corrections.
 
 ## Parcours
 

@@ -51,6 +51,18 @@ export function registerOrganizationRoutes(app, { repo, sessions, audit, config 
   app.get('/api/received-requests', sessions.auth, (req, res) =>
     res.json(repo.listReceivedRequests(req.user.id, Date.now())),
   );
+  const revision = z.int().positive();
+  const note = z.string().trim().min(1).max(500);
+  app.post('/api/received-requests/:request/reply', sessions.auth, (req, res) => {
+    const data = z.strictObject({ revision, message: note }).parse(req.body);
+    res.json(
+      repo.reviewControl(
+        { user: req.user.id, requestId: req.params.request, revision: data.revision },
+        'reply',
+        data.message,
+      ),
+    );
+  });
   app.post('/api/invitations/:id/accept', sessions.auth, createLimit(20), (req, res) => {
     const data = response.parse(req.body);
     const result = repo.respondToInvitation(
@@ -136,7 +148,7 @@ export function registerOrganizationRoutes(app, { repo, sessions, audit, config 
     res.json({ ok: true });
   });
   app.post(root + '/:org/drafts', (req, res) => {
-    const data = input(() => draft.parse(req.body));
+    const data = input(() => draft.extend({ previousRequest: text.optional() }).parse(req.body));
     getControl(data.module, data.version ?? (data.module === 'royalties' ? 2 : 1));
     res.status(201).json(repo.createControlDraft(req.params.org, req.user.id, data, Date.now()));
   });
@@ -147,9 +159,36 @@ export function registerOrganizationRoutes(app, { repo, sessions, audit, config 
       repo.updateControlDraft(req.params.org, req.params.request, req.user.id, data, Date.now()),
     );
   });
+  const manager = (req, revision) => ({
+    org: req.params.org,
+    user: req.user.id,
+    requestId: req.params.request,
+    revision,
+  });
+  app.post(root + '/:org/requests/:request/proof', (req, res) => {
+    const data = z.strictObject({ revision }).parse(req.body);
+    res.json(repo.publicControlProof(manager(req, data.revision)));
+  });
+  app.post(root + '/:org/requests/:request/review', (req, res) => {
+    const data = z
+      .discriminatedUnion('action', [
+        z.strictObject({ revision, action: z.literal('clarify'), message: note }),
+        z.strictObject({ revision, action: z.literal('accept') }),
+      ])
+      .parse(req.body);
+    res.json(repo.reviewControl(manager(req, data.revision), data.action, data.message ?? ''));
+  });
   app.post(root + '/:org/requests/:request/send', (req, res) => {
-    if (Object.keys(req.body ?? {}).length) throw fail(400, 'La requête doit être vide.');
-    const sent = repo.sendControl(req.params.org, req.params.request, req.user.id, Date.now());
+    const { confirmUnits } = z
+      .strictObject({ confirmUnits: z.literal(1).optional() })
+      .parse(req.body ?? {});
+    const sent = repo.sendControl(
+      req.params.org,
+      req.params.request,
+      req.user.id,
+      Date.now(),
+      confirmUnits,
+    );
     audit('control_request.sent', { actorId: req.user.id, targetId: sent.requestId });
     const link =
       new URL('/invitation', config.appUrl).toString() +

@@ -43,16 +43,18 @@ export function createRepository(db) {
       day,
     );
   const reserved = "('invited','inProgress','awaitingVerification')";
+  // A delivery replaces the inclusive UTC due date with an exact verification deadline.
+  const deadline = "COALESCE(verify_until,unixepoch(due_date,'+1 day')*1000)";
   const pilotUsage = (org, period, now = Date.now()) =>
     get(
       `SELECT
-    COUNT(CASE WHEN state IN ${reserved} AND due_date>=? THEN 1 END) AS reserved,
+    COUNT(CASE WHEN state IN ${reserved} AND ${deadline}>? THEN 1 END) AS reserved,
     COUNT(CASE WHEN state='verified' THEN 1 END) AS consumed,
-    COUNT(DISTINCT CASE WHEN state='verified' OR (state IN ${reserved} AND due_date>=?) THEN partner END) AS partners
+    COUNT(DISTINCT CASE WHEN state='verified' OR (state IN ${reserved} AND ${deadline}>?) THEN partner END) AS partners
     FROM control_requests WHERE org_id=? AND period_id=?
     AND (state IN ${reserved} OR state='verified')`,
-      new Date(now).toISOString().slice(0, 10),
-      new Date(now).toISOString().slice(0, 10),
+      now,
+      now,
       org,
       period,
     );
@@ -172,11 +174,11 @@ export function createRepository(db) {
         usage.partners >= pilot.seats &&
         !get(
           `SELECT 1 FROM control_requests WHERE org_id=? AND period_id=?
-          AND partner=? AND ((state IN ${reserved} AND due_date>=?) OR state='verified')`,
+          AND partner=? AND ((state IN ${reserved} AND ${deadline}>?) OR state='verified')`,
           org,
           pilot.id,
           row.partner,
-          today,
+          now,
         )
       )
         throw fail(409, 'Capacité de partenaires épuisée.');
@@ -193,11 +195,14 @@ export function createRepository(db) {
     return next;
   };
   const expireRequest = (request, now) => {
-    const row = get('SELECT id,state,due_date FROM control_requests WHERE id=?', request);
+    const row = get(
+      `SELECT id,state,${deadline} AS deadline FROM control_requests WHERE id=?`,
+      request,
+    );
     if (
       !row ||
       !['invited', 'inProgress', 'awaitingVerification'].includes(row.state) ||
-      row.due_date >= new Date(now).toISOString().slice(0, 10)
+      row.deadline > now
     )
       return false;
     run("UPDATE control_requests SET state='expired' WHERE id=?", request);
@@ -209,10 +214,9 @@ export function createRepository(db) {
     return true;
   };
   const expireDueRequests = (now) => {
-    const today = new Date(now).toISOString().slice(0, 10);
     const expired = all(
-      `SELECT id FROM control_requests WHERE state IN ${reserved} AND due_date<?`,
-      today,
+      `SELECT id FROM control_requests WHERE state IN ${reserved} AND ${deadline}<=?`,
+      now,
     );
     if (expired.length)
       atomic(() => {
@@ -266,8 +270,177 @@ export function createRepository(db) {
       expiresAt: invitation.expires_at,
     };
   };
+  const history = (request, manager) => {
+    const record = get(
+      'SELECT delivery,report FROM control_deliveries WHERE request_id=?',
+      request,
+    );
+    if (!record) return {};
+    return {
+      delivery: JSON.parse(record.delivery),
+      ...(manager && record.report ? { report: JSON.parse(record.report) } : {}),
+      reviews: all(
+        'SELECT action,message,at FROM control_reviews WHERE request_id=? ORDER BY rowid',
+        request,
+      ),
+    };
+  };
+  // The same checks run before expensive cryptography and under the write lock afterwards.
+  const dossier = ({ org, user, requestId, revision }) => {
+    const row = get(
+      `SELECT r.*,s.snapshot,${deadline} AS deadline
+      FROM control_requests r JOIN control_request_revisions s
+      ON s.request_id=r.id AND s.revision=r.revision AND s.context_hash=r.context_hash
+      WHERE r.id=?`,
+      requestId,
+    );
+    if (!row || (org ? row.org_id !== org || !member(org, user) : row.recipient_user_id !== user))
+      throw fail(404, 'Dossier introuvable.');
+    if (row.revision !== revision || row.module !== 'royalties' || row.version !== 2)
+      throw fail(409, 'La demande ou sa révision ne correspond pas à ce contrôle.');
+    const snapshot = JSON.parse(row.snapshot);
+    if (
+      snapshot.funding.periodId !== row.period_id ||
+      snapshot.funding.organizationId !== row.org_id
+    )
+      throw fail(409, 'La réservation ne correspond pas au dossier.');
+    return row;
+  };
+  const checkFunding = (actor, now, envelope) => {
+    const row = dossier(actor);
+    const record = get('SELECT * FROM control_deliveries WHERE request_id=?', row.id);
+    const manager = Boolean(actor.org);
+    if (manager && record?.report) return { receipt: JSON.parse(record.report) };
+    if (!manager && record && envelope) {
+      const receipt = JSON.parse(record.delivery);
+      if (receipt.proofHash !== digest(canonical(envelope)))
+        throw fail(409, 'Une autre réponse est déjà archivée. Demandez une nouvelle révision.');
+      return { receipt };
+    }
+    if (row.deadline <= now || row.state === 'expired')
+      throw fail(409, 'Délai dépassé. Aucun contrôle consommé.');
+    if (row.state !== (manager ? 'awaitingVerification' : 'inProgress') || (manager && !record))
+      throw fail(409, 'Ce dossier n’est plus ouvert pour cette opération.');
+    const context = JSON.parse(row.snapshot).context;
+    if (
+      row.source_mode === 'signed' &&
+      (!sourceApproved(row.org_id, row.issuer_id) ||
+        sourceKeyHash(row.org_id, row.issuer_id) !== context.source.keyHash)
+    )
+      throw fail(
+        409,
+        'La source convenue ou sa clé n’est plus approuvée. Aucun contrôle consommé.',
+      );
+    const proof = manager ? JSON.parse(record.envelope) : envelope;
+    if (proof) {
+      const config = proof.circuit.royalties;
+      if (
+        !config ||
+        config.requestContextHash !== row.context_hash ||
+        canonical(config.requestContext) !== canonical(context)
+      )
+        throw fail(409, 'La preuve ne correspond pas au contexte figé de la demande.');
+      if (proof.royaltyManifest && Date.parse(proof.royaltyManifest.expiresAt) <= now)
+        throw fail(409, 'La signature du lot a expiré.');
+    }
+    return { row, proof };
+  };
   return {
     membership: member,
+    prepareFunded(actor, envelope) {
+      const now = Date.now();
+      expireDueRequests(now);
+      return checkFunding(actor, now, envelope);
+    },
+    recordFunded(actor, envelope) {
+      return atomic(() => {
+        const now = Date.now();
+        const { row, proof, receipt } = checkFunding(actor, now, envelope);
+        if (receipt) return receipt;
+        const proofHash = digest(canonical(proof));
+        if (actor.org && proofHash !== digest(canonical(envelope)))
+          throw fail(409, 'La remise a changé.');
+        const observation = {
+          id: id(),
+          requestId: row.id,
+          revision: row.revision,
+          at: now,
+          proofHash,
+          contextHash: row.context_hash,
+          proofValid: true,
+          contextMatches: true,
+          sourceMode: row.source_mode,
+          issuerId: row.issuer_id,
+          sourceApproved: row.source_mode === 'signed' ? true : null,
+        };
+        if (!actor.org) {
+          const verifyUntil = now + 30 * 86400000;
+          const delivery = { ...observation, verifyUntil, units: 0 };
+          run(
+            'INSERT INTO control_deliveries(request_id,revision,envelope,delivery) VALUES(?,?,?,?)',
+            row.id,
+            row.revision,
+            JSON.stringify(proof),
+            JSON.stringify(delivery),
+          );
+          run('UPDATE control_requests SET verify_until=? WHERE id=?', verifyUntil, row.id);
+          transition(row.org_id, row.id, 'delivered', now);
+          return delivery;
+        }
+        const fields = Object.fromEntries(proof.publicData.map(({ id, value }) => [id, value]));
+        const report = {
+          ...observation,
+          periodId: row.period_id,
+          verifiedBy: actor.user,
+          units: 1,
+          amountCents: fields.royalty_amount_cents * (fields.royalty_negative ? -1 : 1),
+          companyId: proof.royaltyManifest?.companyId ?? null,
+        };
+        transition(row.org_id, row.id, 'verificationSucceeded', now);
+        run(
+          'UPDATE control_deliveries SET report=? WHERE request_id=?',
+          JSON.stringify(report),
+          row.id,
+        );
+        return report;
+      });
+    },
+    publicControlProof(actor) {
+      const row = dossier(actor);
+      if (!actor.org || row.state !== 'verified')
+        throw fail(409, 'Vérifiez le résultat avant de le partager.');
+      return JSON.parse(
+        get(
+          'SELECT envelope FROM control_deliveries WHERE request_id=? AND report IS NOT NULL',
+          row.id,
+        ).envelope,
+      );
+    },
+    reviewControl(actor, action, message) {
+      return atomic(() => {
+        const row = dossier(actor);
+        const latest = get(
+          'SELECT action FROM control_reviews WHERE request_id=? ORDER BY rowid DESC LIMIT 1',
+          row.id,
+        );
+        if (
+          row.state !== 'verified' ||
+          latest?.action === 'accept' ||
+          (action === 'reply' ? actor.org || latest?.action !== 'clarify' : !actor.org)
+        )
+          throw fail(409, 'Cette décision est indisponible pour le dossier.');
+        run(
+          'INSERT INTO control_reviews VALUES(?,?,?,?,?,?)',
+          row.id,
+          id(),
+          actor.user,
+          action,
+          message,
+          Date.now(),
+        );
+        return { ok: true };
+      });
+    },
     listOrganizations: (user) =>
       all(
         `SELECT o.id,o.name,m.role FROM organizations o JOIN organization_members m
@@ -402,11 +575,12 @@ export function createRepository(db) {
             : [],
         requests: all(
           `SELECT id,module,version,partner,contact,issuer_id,state,period_start,period_end,due_date,
-          source_mode,required_documents,parameters,revision,context_hash,recipient_user_id,recipient_company
+          source_mode,required_documents,parameters,revision,context_hash,recipient_user_id,recipient_company,previous_request,verify_until
           FROM control_requests WHERE org_id=? ORDER BY rowid DESC`,
           org,
         ).map((request) => ({
           ...request,
+          ...history(request.id, true),
           parameters: JSON.parse(request.parameters),
           required_documents: JSON.parse(request.required_documents),
         })),
@@ -427,11 +601,28 @@ export function createRepository(db) {
           draft.partner,
         );
         const request = id();
+        let revision = 1;
+        if (data.previousRequest) {
+          const parent = get(
+            'SELECT * FROM control_requests WHERE org_id=? AND id=?',
+            org,
+            data.previousRequest,
+          );
+          if (
+            !parent ||
+            parent.module !== draft.module ||
+            !['verified', 'expired', 'cancelled', 'awaitingVerification', 'declined'].includes(
+              parent.state,
+            )
+          )
+            throw fail(409, 'Demande précédente incompatible.');
+          revision = parent.revision + 1;
+        }
         run(
           `INSERT INTO control_requests(
             id,org_id,partner,contact,module,version,issuer_id,created_by,period_start,period_end,due_date,
-            parameters,source_mode,required_documents
-          ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+            parameters,source_mode,required_documents,previous_request,revision
+          ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
           request,
           org,
           draft.partner,
@@ -446,6 +637,8 @@ export function createRepository(db) {
           JSON.stringify(draft.parameters),
           draft.sourceMode,
           JSON.stringify(draft.requiredDocuments),
+          data.previousRequest ?? null,
+          revision,
         );
         return { id: request, state: 'draft' };
       });
@@ -457,6 +650,11 @@ export function createRepository(db) {
         if (!row) throw fail(404, 'Demande introuvable.');
         if (row.state !== 'draft')
           throw fail(409, 'Une demande envoyée ne peut plus être modifiée.');
+        if (
+          row.previous_request &&
+          (row.module !== data.module || row.version !== (data.version ?? row.version))
+        )
+          throw fail(409, 'Conservez le type de contrôle de la demande précédente.');
         const pilot = currentPilot(org, new Date(now).toISOString().slice(0, 10));
         if (!pilot || !JSON.parse(pilot.modules).includes(data.module))
           throw fail(409, 'Contrôle indisponible dans ce pilote.');
@@ -489,13 +687,17 @@ export function createRepository(db) {
         return { id: request, state: 'draft', revision: row.revision + 1 };
       });
     },
-    sendControl(org, request, user, now) {
+    sendControl(org, request, user, now, confirmUnits) {
       expireDueRequests(now);
       return atomic(() => {
         if (!member(org, user)) throw fail(404, 'Espace introuvable.');
         const row = get('SELECT * FROM control_requests WHERE org_id=? AND id=?', org, request);
         if (!row) throw fail(404, 'Demande introuvable.');
         if (row.state !== 'draft') throw fail(409, 'Cette demande a déjà été envoyée.');
+        if (row.previous_request && confirmUnits !== 1)
+          throw fail(409, 'Confirmez la réservation d’un nouveau contrôle.');
+        if (row.due_date < new Date(now).toISOString().slice(0, 10))
+          throw fail(409, 'Échéance dépassée. Modifiez le brouillon.');
         transition(org, request, 'sent', now);
         const sent = get('SELECT * FROM control_requests WHERE id=?', request);
         const organization = get('SELECT name FROM organizations WHERE id=?', org);
@@ -686,6 +888,7 @@ export function createRepository(db) {
       });
     },
     cancelControl(org, request, user, now) {
+      expireDueRequests(now);
       return atomic(() => {
         if (!member(org, user)) throw fail(404, 'Espace introuvable.');
         const state = transition(org, request, 'cancelled', now);
@@ -701,13 +904,14 @@ export function createRepository(db) {
       return all(
         `SELECT r.id,r.org_id,o.name AS organization,r.partner,r.module,r.version,r.state,
         r.period_start,r.period_end,r.due_date,r.required_documents,r.source_mode,r.issuer_id,r.parameters,
-        r.context_hash,r.revision,r.recipient_company,r.recipient_org_id,
+        r.context_hash,r.revision,r.recipient_company,r.recipient_org_id,r.verify_until,
         (SELECT id FROM control_invitations i WHERE i.request_id=r.id ORDER BY i.created_at DESC LIMIT 1) AS invitation_id
         FROM control_requests r JOIN organizations o ON o.id=r.org_id
         WHERE r.recipient_user_id=? ORDER BY r.due_date,r.created_by,r.id`,
         user,
       ).map((row) => ({
         ...row,
+        ...history(row.id, false),
         required_documents: JSON.parse(row.required_documents),
         parameters: JSON.parse(row.parameters),
         moduleTitle: getControl(row.module, row.version).title,
