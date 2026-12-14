@@ -206,7 +206,7 @@ test('the measured 50-line pilot circuit generates a real proof', { timeout: 600
     productReference: 'SKU-A',
     netCents: 10000,
   }));
-  const fixture = await royaltyFixture({ lines });
+  const fixture = await royaltyFixture({ lines, mode: 'signed' });
   expect(fixture.circuit.royalties.capacity).toBe(50);
   const started = performance.now();
   const compiled = await compileNoir(fixture.circuit);
@@ -217,9 +217,18 @@ test('the measured 50-line pilot circuit generates a real proof', { timeout: 600
       compiled,
       values: fixture.values,
       royaltyBatch: fixture.lot,
+      issuers: fixture.issuers,
     },
     makeRegistry(),
   );
+  expect(
+    (
+      await executeZkOperation(
+        { mode: 'verify', envelope: proof, compiled, issuers: fixture.issuers },
+        makeRegistry(),
+      )
+    ).valid,
+  ).toBe(true);
   const elapsedMs = Math.round(performance.now() - started);
   expect(proof.publicData.find((field) => field.id === 'royalty_amount_cents')?.value).toBe(15000);
   expect(proof.publicData.find((field) => field.id === 'line_count')?.value).toBe(50);
@@ -232,6 +241,47 @@ test('the measured 50-line pilot circuit generates a real proof', { timeout: 600
       maxRssUnit: 'KiB',
     });
 });
+
+test(
+  'the maximum public amount proves without truncation and the next cent is rejected',
+  { timeout: 120000 },
+  async () => {
+    const options = (netCents) => ({
+      rateBps: 10000,
+      lines: [
+        {
+          documentId: 'sale',
+          lineId: '1',
+          kind: 'sale',
+          date: '2026-09-01',
+          productReference: 'SKU-A',
+          netCents,
+        },
+        {
+          documentId: 'other',
+          lineId: '1',
+          kind: 'sale',
+          date: '2026-09-01',
+          productReference: 'SKU-B',
+          netCents: 1000000000000,
+        },
+      ],
+    });
+    const max = 2 ** 32 - 1;
+    const { circuit, values, lot } = await royaltyFixture(options(max));
+    await expect(royaltyFixture(options(max + 1))).rejects.toThrow(/borne publique/);
+    const compiled = await compileNoir(circuit);
+    const registry = makeRegistry();
+    const envelope = await executeZkOperation(
+      { mode: 'prove', circuit, compiled, values, royaltyBatch: lot },
+      registry,
+    );
+    expect(envelope.publicData.find((item) => item.id === 'royalty_amount_cents').value).toBe(max);
+    expect((await executeZkOperation({ mode: 'verify', compiled, envelope }, registry)).valid).toBe(
+      true,
+    );
+  },
+);
 
 test('an explicitly signed empty period proves a zero amount', { timeout: 120000 }, async () => {
   const { circuit, values, lot, issuers } = await royaltyFixture({ mode: 'signed', lines: [] });

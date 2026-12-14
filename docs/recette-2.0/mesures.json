@@ -1,0 +1,60 @@
+{
+  "version": "2.0.0",
+  "time": "2026-12-14T13:14:55.719Z",
+  "node": "24.22.2",
+  "platform": "win32 10.0.26300 x64",
+  "organizations": 2,
+  "freeRespondents": 1,
+  "requests": 20,
+  "rounds": 5,
+  "roundMs": [24860.45, 20000.41, 19785.68, 19774.88, 20833.97],
+  "referenceRoyaltyCents": 30000,
+  "deliveryMs": {
+    "n": 20,
+    "p50": 724.59,
+    "p95": 1313.13,
+    "max": 1342.33
+  },
+  "verificationMs": {
+    "n": 20,
+    "p50": 1157.28,
+    "p95": 1548.38,
+    "max": 3141.92
+  },
+  "coldCompileWaitMs": {
+    "n": 24,
+    "p50": 2.5,
+    "p95": 994.85,
+    "max": 1025.57
+  },
+  "beginImmediateMs": {
+    "n": 104,
+    "p50": 0.01,
+    "p95": 0.03,
+    "max": 0.04
+  },
+  "busy": 0,
+  "serverPeakRssMiB": 222.66,
+  "serverCpuMsPerRequest": 1641.4,
+  "sqliteBytesPerRequest": 31744,
+  "recovery": {
+    "restartMs": 400.57,
+    "postDebitRestartMs": 425.39,
+    "backupMs": 24.23,
+    "restoreMs": 380.9,
+    "schema": 7,
+    "recoveredProofs": 20,
+    "recoveredReceipts": 40,
+    "consumedPerOrganization": 10,
+    "guestUnits": 0
+  },
+  "privacy": {
+    "httpExchanges": 321,
+    "jsonBytes": 5196253,
+    "logRecords": 50,
+    "privateFieldNames": 15,
+    "privateMarkers": 11,
+    "matches": 0,
+    "paymentMode": "demo"
+  }
+}

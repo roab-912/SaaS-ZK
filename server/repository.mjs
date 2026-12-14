@@ -2,14 +2,15 @@ import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
 import { fail } from './errors.mjs';
 import { nextControlState } from '../shared/control-lifecycle.mjs';
 import { canonical } from '../shared/circuit-model.mjs';
-import { currentControl, getControl } from '../shared/control-catalog.mjs';
+import { controlRegistry } from '../shared/control-catalog.mjs';
 const id = () => randomBytes(16).toString('hex');
 const digest = (value) => createHash('sha256').update(value).digest('hex');
 const secretMatches = (secret, expected) => {
   if (typeof secret !== 'string' || !/^[a-f0-9]{64}$/.test(secret)) return false;
   return timingSafeEqual(Buffer.from(digest(secret), 'hex'), Buffer.from(expected, 'hex'));
 };
-export function createRepository(db) {
+export function createRepository(db, controls = controlRegistry) {
+  const { currentControl, getControl } = controls;
   const run = (sql, ...args) => db.prepare(sql).run(...args);
   const get = (sql, ...args) => db.prepare(sql).get(...args);
   const all = (sql, ...args) => db.prepare(sql).all(...args);
@@ -305,7 +306,8 @@ export function createRepository(db) {
       `SELECT d.delivery,d.report,r.org_id,r.issuer_id,i.approved,i.jwk AS issuer_key,
         json_extract(s.snapshot,'$.context.source.keyHash') AS expected_key,
         coalesce(json_extract(d.envelope,'$.vatManifest.expiresAt'),
-          json_extract(d.envelope,'$.royaltyManifest.expiresAt')) AS expires
+          json_extract(d.envelope,'$.royaltyManifest.expiresAt'),
+          json_extract(d.envelope,'$.privateAttestations[0].expiresAt')) AS expires
        FROM control_deliveries d JOIN control_requests r ON d.request_id=r.id
        JOIN control_request_revisions s ON s.request_id=r.id AND s.revision=r.revision
        LEFT JOIN issuers i ON i.id=r.issuer_id WHERE d.request_id=?`,
@@ -370,20 +372,20 @@ export function createRepository(db) {
       );
     const proof = manager ? JSON.parse(record.envelope) : envelope;
     if (proof) {
-      const config = proof.circuit.royalties ?? proof.circuit.vat;
-      if (
-        !config ||
-        config.requestContextHash !== row.context_hash ||
-        canonical(config.requestContext) !== canonical(context)
-      )
+      const definition = getControl(row.module, row.version);
+      if (!definition.matchesRequest(proof.circuit, context, row.context_hash))
         throw fail(409, 'La preuve ne correspond pas au contexte figé de la demande.');
       const manifest = proof.royaltyManifest ?? proof.vatManifest;
-      if (manifest && Date.parse(manifest.expiresAt) <= now)
+      if (
+        (manifest && Date.parse(manifest.expiresAt) <= now) ||
+        proof.privateAttestations?.some((a) => Date.parse(a.expiresAt) <= now)
+      )
         throw fail(409, 'La signature du lot a expiré.');
     }
     return { row, proof };
   };
   return {
+    controls,
     membership: member,
     hasOrganizationCustomer: (org) =>
       !!get('SELECT 1 FROM organization_billing WHERE org_id=? AND customer IS NOT NULL', org),
@@ -535,18 +537,11 @@ export function createRepository(db) {
         }
         const fields = Object.fromEntries(proof.publicData.map(({ id, value }) => [id, value]));
         const report = {
+          ...getControl(row.module, row.version).receiptFields(fields, proof.result),
           ...observation,
           periodId: row.period_id,
           verifiedBy: actor.user,
           units: 1,
-          ...(proof.circuit.vat
-            ? {
-                salesCents: fields.sales_vat,
-                creditCents: fields.credit_vat,
-                invoiceCount: fields.invoice_count,
-                amountCents: fields.sales_vat - fields.credit_vat,
-              }
-            : { amountCents: fields.royalty_amount_cents * (fields.royalty_negative ? -1 : 1) }),
           companyId: proof.royaltyManifest?.companyId ?? proof.vatManifest?.companyId ?? null,
         };
         transition(row.org_id, row.id, 'verificationSucceeded', now);

@@ -345,12 +345,15 @@ test('signed out-of-order webhooks converge, preserve the pilot and never reopen
     sub.status = 'active';
     await webhook('invoice.payment_failed');
     expect(active().reserved).toBe(2);
-    const calls = JSON.stringify([
-      stripe.checkout.sessions.create.mock.calls,
-      stripe.invoices.createPreview.mock.calls,
-      stripe.customers.create.mock.calls,
-      stripe.subscriptions.list.mock.calls,
-    ]);
+    const calls = JSON.stringify(
+      [
+        stripe.checkout.sessions,
+        stripe.invoices,
+        stripe.customers,
+        stripe.prices,
+        stripe.subscriptions,
+      ].flatMap((resource) => Object.values(resource).flatMap((method) => method.mock.calls)),
+    );
     for (const marker of [
       'PARTENAIRE-PRIVE',
       'private.test',
@@ -359,6 +362,14 @@ test('signed out-of-order webhooks converge, preserve the pilot and never reopen
       'vatManifest',
       'blinding',
       'netCents',
+      'royaltyManifest',
+      'documentId',
+      'partnerId',
+      'productReference',
+      'requestContext',
+      'witness',
+      'proofHash',
+      '<Invoice',
     ])
       expect(calls).not.toContain(marker);
     await api('renewal', { cancel: true });

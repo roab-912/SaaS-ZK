@@ -1,0 +1,35 @@
+{
+  "format": "clair-trust/2",
+  "exportedAt": "2026-12-14T13:09:05.957Z",
+  "origin": "http://localhost:3000",
+  "issuers": [
+    {
+      "id": "source-recette",
+      "name": "Clôture fictive 2.0",
+      "jwk": {
+        "kty": "EC",
+        "crv": "P-256",
+        "x": "sANgDyyuUOfrOyo-nJ7Lww0NBUkz4V70XScgZKeVo7o",
+        "y": "arYpwgpgbcFJgvSU2uPNcOrFDgSI-oenFOPqnT3QN9k"
+      },
+      "keyHash": "ecc1e975b339aedfd9129f57a301b8f65803597022e2bdddc09926d181325ada"
+    }
+  ],
+  "programs": [
+    [
+      "vat",
+      2,
+      "clair-proof/vat-2",
+      3,
+      "noir-beta9-ultrahonk-0.87"
+    ],
+    [
+      "royalties",
+      2,
+      "clair-proof/royalty-1",
+      1,
+      "noir-beta9-ultrahonk-0.87"
+    ]
+  ],
+  "revoked": []
+}

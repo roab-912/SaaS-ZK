@@ -1,5 +1,11 @@
 # Sécurité du MVP
 
+## Périmètre de la recette 2.0
+
+Les [contrôles réseau et de confidentialité](recette-2.0/README.md) portent sur des données synthétiques, des corps JSON, des journaux applicatifs et les appels au client Stripe simulé. Ils ne constituent pas un audit indépendant de l’infrastructure. Les preuves publiques exposent des totaux et peuvent renseigner sur un petit lot. Les liens d’invitation, originaux, clés de signature et sauvegardes restent confidentiels.
+
+Le [guide de reprise](recette-2.0/EXPLOITATION.md) décrit le contrôle de l’intégrité SQLite et la restauration dans un répertoire neuf. Restreindre les copies au même niveau que la base active et définir leur durée de conservation avant le pilote.
+
 Ces contrôles améliorent la résistance du produit ; ils ne constituent pas un audit indépendant du compilateur ou des bibliothèques cryptographiques.
 
 ## Frontières de confiance

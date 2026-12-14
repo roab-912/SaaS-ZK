@@ -152,6 +152,7 @@ export function App() {
     return credential;
   });
   const starting = useRef(false);
+  const previousPage = useRef(page);
   const timer = useRef();
   const notify = (message, error = false) => {
     setToast({ message, error });
@@ -211,7 +212,9 @@ export function App() {
   }, []);
   useEffect(() => {
     document.title = `${pageTitles[page] || 'Votre espace'} · Clair`;
-    if (loading) return;
+    // Leave the first Tab for the skip link. Move focus only after in-app navigation.
+    if (loading || previousPage.current === page) return;
+    previousPage.current = page;
     document.querySelector('.main-shell')?.scrollIntoView?.({ block: 'start' });
     if (['login', 'register'].includes(page)) return;
     const heading = document.querySelector('main h1');

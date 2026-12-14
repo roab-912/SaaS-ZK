@@ -1,7 +1,4 @@
 import { z } from 'zod';
-import { validateVatBinding } from '../../shared/vat.mjs';
-import { canonical } from '../../shared/canonical.mjs';
-import { validateRoyaltyCircuitBinding } from '../../shared/royalties-circuit.mjs';
 import { executeZkOperation } from '../../zk/operations.mjs';
 import { createEngineRegistry } from '../../zk/registry.mjs';
 import { validateCircuit, circuitHash } from '../../shared/circuit.mjs';
@@ -28,15 +25,11 @@ export function registerWorkspaceRoutes(app, { repo, sessions, compiler }) {
     const data = funded.extend({ circuit: z.unknown() }).parse(req.body);
     const { row } = repo.prepareFunded({ ...data.funding, user: req.user.id });
     const circuit = input(() => validateCircuit(data.circuit));
-    const config = circuit.royalties ?? circuit.vat;
-    if (
-      config?.requestContextHash !== row.context_hash ||
-      canonical(config.requestContext) !== canonical(JSON.parse(row.snapshot).context)
-    )
+    const definition = repo.controls.getControl(row.module, row.version);
+    if (!definition.matchesRequest(circuit, JSON.parse(row.snapshot).context, row.context_hash))
       throw fail(409, 'Ce modèle ne correspond pas à la demande.');
     try {
-      if (circuit.vat) await validateVatBinding(circuit);
-      else await validateRoyaltyCircuitBinding(circuit);
+      await definition.validateBinding(circuit);
     } catch {
       throw fail(400, 'Le modèle ne correspond pas au contrôle financé.');
     }

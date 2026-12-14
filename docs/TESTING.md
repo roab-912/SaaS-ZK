@@ -1,5 +1,15 @@
 # Tests et qualité
 
+## Recette 2.0
+
+Le [rapport de recette](recette-2.0/README.md) associe chaque contrôle à son test, à ses données et à ses limites. Le workflow Linux lance aussi `npm run test:release` après Vitest. Cette commande démarre un serveur local éphémère, vérifie quatre dossiers sur deux organisations puis exerce la reprise. La variante `npm run test:release -- 5` effectue vingt dossiers. Chaque série est séparée de la suivante par 61 secondes pour conserver les limites de débit normales. Exécuter cette mesure sur un poste au repos.
+
+Le test `tests/release-evidence.test.mjs` rejoue les preuves publiées au moment de leur enregistrement, dans un processus de test avec une horloge contrôlée. La relecture publique utilise toujours l’heure actuelle. Un instantané périmé ne permet plus d’approuver la source.
+
+Le parcours au clavier fait partie du workflow. Après chargement de l’accueil, la première tabulation atteint « Aller au contenu principal ». L’activation de ce lien place le focus sur le contenu. Après navigation dans l’application, le titre de la nouvelle page reçoit le focus.
+
+Le moteur de preuve écrit les paramètres publics dans un cache partagé sur l’hôte. En CI, Vitest attend la fin de chaque fichier de tests avant de lancer le suivant, pour éviter deux écritures simultanées au premier téléchargement.
+
 ## Exécuter les contrôles
 
 ```powershell
@@ -13,6 +23,8 @@ npx playwright install chromium
 npm run test:e2e
 npm run test:e2e:built
 ```
+
+Les deux commandes npm de test navigateur exécutent chacune deux groupes Playwright successifs. Chaque groupe démarre son serveur avec sa propre base en mémoire. L’ensemble des scénarios crée plus de vingt sessions sur la même adresse en quinze minutes, ce qui déclencherait la limite des inscriptions et connexions sur un seul serveur. Les deux groupes couvrent tous les fichiers, sans modifier la limite du produit. Pour une sélection ciblée, utiliser directement Playwright, par exemple `npx playwright test --config playwright.built.config.mjs tests/usability.spec.mjs`.
 
 Vitest exécute les tests unitaires et d’intégration. Les modules React utilisent jsdom et Testing Library ; les parcours réels utilisent Chromium via Playwright.
 
@@ -93,7 +105,7 @@ Une première génération Noir a également été vérifiée avec une réoptimi
 
 Le workflow .github/workflows/security.yml prépare lint, audit npm, tests et parcours compilés sous Node LTS. Son exécution GitHub reste à vérifier après publication de ces fichiers. L’audit complet est décrit dans [AUDIT-SECURITE-2026-11-02.md](AUDIT-SECURITE-2026-11-02.md).
 
-Le job Linux de CI exclut les comparaisons de captures Windows à zéro pixel de différence ; celles-ci restent testées sur Windows. Un déclenchement manuel du workflow ajoute la construction et le test de la distribution portable sur un runner Windows.
+Le job Linux de CI exclut les comparaisons de captures Windows à zéro pixel de différence ; celles-ci restent testées sur Windows. Le job Windows construit et teste la distribution portable pour une PR, un envoi sur main, un tag ou un déclenchement manuel.
 
 ## Confort d’utilisation
 

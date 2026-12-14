@@ -20,7 +20,7 @@ import { registerIssuerRoutes } from './routes/issuers.mjs';
 export function createApp(options = {}) {
   const config = loadConfig(options, options.env ?? process.env);
   const db = options.database ?? openDatabase(config.dbPath);
-  const repo = createRepository(db),
+  const repo = createRepository(db, options.controlRegistry),
     sessions = createSessions(repo, config);
   const stripe =
     config.mode === 'stripe'
