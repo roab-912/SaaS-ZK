@@ -24,6 +24,8 @@ npm run test:e2e
 npm run test:e2e:built
 ```
 
+Les deux commandes npm de test navigateur exécutent chacune deux groupes Playwright successifs. Chaque groupe démarre son serveur avec sa propre base en mémoire. L’ensemble des scénarios crée plus de vingt sessions sur la même adresse en quinze minutes, ce qui déclencherait la limite des inscriptions et connexions sur un seul serveur. Les deux groupes couvrent tous les fichiers, sans modifier la limite du produit. Pour une sélection ciblée, utiliser directement Playwright, par exemple `npx playwright test --config playwright.built.config.mjs tests/usability.spec.mjs`.
+
 Vitest exécute les tests unitaires et d’intégration. Les modules React utilisent jsdom et Testing Library ; les parcours réels utilisent Chromium via Playwright.
 
 Chaque fichier exécutable de src/, server/, shared/ et zk/ possède un fichier dédié au même emplacement sous tests/ avec le suffixe .test. Le test d’architecture échoue si un nouveau module n’a pas son fichier de test. Les configurations d’outillage ont leurs tests dans tests/config/.
