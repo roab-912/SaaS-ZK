@@ -21,6 +21,7 @@ test('appearance follows the device, persists only its preference and supports k
   await page.reload();
   await expect(page.getByRole('combobox', { name: 'Apparence' })).toHaveValue('dark');
   await page.screenshot({ path: 'test-results/ux-dark-desktop.png', fullPage: true });
+  await page.getByRole('button', { name: 'Plus', exact: true }).click();
   await page.getByRole('button', { name: /Comprendre le zero knowledge/ }).click();
   await expect(page.getByRole('figure')).toBeVisible();
   await expect(
@@ -55,7 +56,7 @@ test('mobile navigation contains keyboard focus, closes with Escape and keeps au
   await expect(menu.getByRole('button', { name: 'Fermer le menu', exact: true })).toBeFocused();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('button', { name: 'Ouvrir le menu' })).toBeFocused();
-  await expect(page.locator('.sidebar')).toBeHidden();
+  await expect(page.locator('#main-navigation')).toBeHidden();
   await page.getByRole('button', { name: 'Ouvrir le menu' }).click();
   await menu.getByRole('button', { name: /Mon compte/ }).click();
   const password = page.getByLabel('Mot de passe', { exact: true });
@@ -92,6 +93,7 @@ test('catalog and saved circuits search locally, copy full hashes and confirm de
   expect(add.ok()).toBe(true);
   const record = await add.json();
   await page.reload();
+  await page.getByRole('button', { name: 'Plus', exact: true }).click();
   await page.getByRole('button', { name: /^Mes circuits/ }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
@@ -127,4 +129,61 @@ test('catalog and saved circuits search locally, copy full hashes and confirm de
   await expect(page.getByText('Circuit supprimé de votre espace.')).toBeVisible();
   expect(await (await page.request.get('/api/circuits')).json()).toHaveLength(0);
   expect(requests.some((url) => /query=|search=/.test(url))).toBe(false);
+});
+
+test('secondary tools stay out of the main bar and dismiss on Escape, focus change or navigation', async ({
+  page,
+}) => {
+  await page.goto('/');
+  await expect(
+    page.getByRole('heading', { name: 'Prouvez l’essentiel. Gardez le reste privé.' }),
+  ).toBeVisible();
+  const bar = page.getByRole('navigation', { name: 'Navigation principale' });
+  const more = bar.getByRole('button', { name: 'Plus', exact: true });
+  await expect(bar.getByRole('button')).toHaveCount(3);
+  const circuits = bar.getByRole('button', { name: 'Mes circuits', exact: true });
+  await expect(circuits).toBeHidden();
+  await more.press('Enter');
+  await expect(circuits).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(bar.getByRole('button', { name: 'Mes preuves', exact: true })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(more).toBeFocused();
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+  await more.click();
+  await page.getByRole('heading', { level: 1 }).click();
+  await expect(circuits).toBeHidden();
+  await more.click();
+  await page.getByRole('button', { name: 'Connexion', exact: true }).focus();
+  await expect(circuits).toBeHidden();
+  await more.click();
+  await circuits.click();
+  await expect(page).toHaveURL('/?view=circuits');
+  await expect(more).toHaveAttribute('aria-expanded', 'false');
+});
+
+test('the drawer resets when returning to the desktop and long forms fit the smallest screen', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Ouvrir le menu' }).click();
+  const menu = page.getByRole('dialog', { name: 'Navigation principale' });
+  await menu.getByRole('button', { name: 'Plus', exact: true }).click();
+  await expect(menu.getByRole('button', { name: 'Mes circuits', exact: true })).toBeVisible();
+  await page.setViewportSize({ width: 1001, height: 800 });
+  await expect(menu).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Plus', exact: true })).toHaveAttribute(
+    'aria-expanded',
+    'false',
+  );
+  await expect(page.locator('.main-shell')).not.toHaveAttribute('inert', '');
+  for (const path of ['/', '/?view=verify', '/?view=circuits', '/inscription', '/?view=billing']) {
+    await page.setViewportSize({ width: 320, height: 680 });
+    await page.goto(path);
+    await expect(page.locator('main h1, .auth-page form').first()).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(
+      320,
+    );
+  }
 });

@@ -1,0 +1,522 @@
+/* Shared rhythm and reading widths for the different kinds of work. */
+main[data-page='editor'],
+main[data-page='admin'] {
+  max-width: 1280px;
+  width: min(100% - var(--gutter) * 2, 1280px);
+}
+main:is(
+  [data-page='organizations'],
+  [data-page='account'],
+  [data-page='billing'],
+  [data-page='generate'],
+  [data-page='payment'],
+  [data-page='issuers'],
+  [data-page='vat'],
+  [data-page='vat-response'],
+  [data-page='royalty-authority']
+) {
+  max-width: 1020px;
+}
+main:is(
+  [data-page='invitation'],
+  [data-page='received'],
+  [data-page='attestation'],
+  [data-page='vat-authority']
+) {
+  max-width: 840px;
+}
+main > .page-heading {
+  margin-bottom: clamp(22px, 2.4vw, 34px);
+  flex-wrap: wrap;
+}
+.page-heading > *,
+.section-heading > *,
+.account-grid > *,
+.proof-grid > *,
+.form-grid > * {
+  min-width: 0;
+}
+main :is(h1, h2, h3, h4, label, p, summary, dd, .button, li) {
+  overflow-wrap: anywhere;
+}
+main > .panel:not(.account-panel) + .panel,
+main > .panel + .usage-summary {
+  margin-top: var(--space);
+}
+.panel,
+.plan-card,
+.table-wrap,
+.control-shortcuts button,
+.control-choices .template-card {
+  box-shadow: var(--shadow);
+}
+
+main input[type='file'] {
+  line-height: 1.55;
+  padding: 9px 12px;
+}
+main input[type='file']::file-selector-button {
+  color: var(--green);
+  background: var(--tint);
+  font: inherit;
+  font-weight: 600;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 7px;
+  margin: 0 12px 0 0;
+  cursor: pointer;
+}
+.auth-page .modal {
+  padding: clamp(23px, 4vw, 42px);
+  box-shadow:
+    0 16px 55px #133e3010,
+    0 2px 6px #133e3006;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+}
+.auth-page .brand-icon {
+  background: #155543;
+}
+.usage-summary > p {
+  margin-block: 6px;
+  color: var(--muted);
+}
+main :is(.usage-summary, .account-panel, .plan-card, .explanation, .form-panel) > h2 {
+  line-height: 1.35;
+}
+main :is(.account-panel, .form-panel, .explanation) > p + p {
+  margin-top: 9px;
+}
+main :is(.page-heading, .section-heading) p {
+  line-height: 1.55;
+}
+main .section-heading {
+  flex-wrap: wrap;
+}
+main .section-heading h2 {
+  font-size: clamp(19px, 1.8vw, 23px);
+}
+main .section-heading p {
+  font-size: 14px;
+}
+main .eyebrow {
+  font-size: 11px;
+  font-weight: 650;
+}
+main .control-actions {
+  gap: var(--space);
+  margin-bottom: clamp(30px, 3.8vw, 50px);
+}
+.control-primary {
+  padding: clamp(23px, 2.6vw, 34px);
+}
+.control-primary > svg:first-child {
+  color: #daf2be;
+}
+.control-shortcuts {
+  gap: 16px;
+}
+.control-shortcuts button {
+  padding: clamp(18px, 2vw, 28px);
+}
+.control-shortcuts button > svg:first-child {
+  width: 44px;
+  height: 44px;
+  padding: 10px;
+  background: var(--tint);
+  border-radius: 13px;
+}
+.control-choices {
+  gap: var(--space);
+}
+.control-choices .template-card {
+  padding: clamp(20px, 2vw, 26px);
+}
+.control-choices .template-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 12px;
+}
+.control-choices strong {
+  margin-top: 12px;
+}
+.control-actions button:focus-visible,
+.control-choices button:focus-visible {
+  outline-offset: 4px;
+}
+/* Sender, partner and administrator use the same structure for long forms. */
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 22px;
+  align-items: end;
+}
+.form-grid label,
+.request-composer > label,
+.organization-select {
+  margin: 0;
+  min-width: 0;
+}
+.request-dates {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.contract-fields {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.organization-select {
+  padding: 16px var(--card-pad);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 18px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin-bottom: 28px;
+}
+.workspace-title {
+  display: flex;
+  gap: 11px;
+  align-items: center;
+  line-height: 1.3;
+}
+.workspace-title svg {
+  color: var(--green);
+}
+.workspace-title h3,
+.organization-space > h2 {
+  font-size: 20px;
+  letter-spacing: -0.5px;
+}
+.organization-space > p,
+.organization-space > [role='status'],
+main[data-page='organizations'] > [role='alert'] {
+  padding: 17px 22px;
+  margin: 18px 0;
+  border-radius: 12px;
+  background: var(--tint);
+  overflow-wrap: anywhere;
+}
+.organization-space p code {
+  word-break: break-all;
+}
+.allowance {
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 7px 20px;
+  align-items: center;
+  padding: 22px var(--card-pad);
+  margin-bottom: var(--space);
+}
+.allowance > p {
+  color: var(--muted);
+}
+.allowance > h3 {
+  font-size: 17px;
+}
+.allowance > .allowance-count {
+  font-weight: 600;
+  color: var(--green);
+  font-size: 15px;
+}
+.allowance-state,
+.request-state {
+  width: fit-content;
+  padding: 6px 12px;
+  line-height: 1.3;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+  background: var(--tint);
+  color: var(--green);
+}
+.allowance > .allowance-state {
+  grid-area: 1/2;
+  justify-self: end;
+  color: var(--green);
+}
+.allowance > :not(.allowance-state, h3) {
+  grid-column: 1/-1;
+}
+.allowance > form {
+  margin: 10px 0 0;
+  background: var(--wash);
+  box-shadow: none;
+}
+.request-composer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+}
+.request-composer > .workspace-title + p,
+.request-composer > p.help {
+  margin: -13px 0 0;
+  font-size: 14px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.request-composer fieldset {
+  min-inline-size: 0;
+  margin: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 18px 20px 21px;
+  background: var(--wash);
+}
+.request-composer legend {
+  font-size: 14px;
+  font-weight: 600;
+  padding-inline: 7px;
+}
+.request-composer > .button {
+  justify-self: start;
+  margin: 0;
+}
+.request-composer > [role='status'] {
+  background: var(--tint);
+  border-radius: 10px;
+  padding: 12px 16px;
+  color: var(--green);
+}
+.request-library {
+  margin-top: 36px;
+}
+.request-library > .workspace-title {
+  margin-bottom: 20px;
+}
+.request-filters {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  margin-bottom: 20px;
+}
+.request-list {
+  display: grid;
+  gap: var(--space);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+.request-card,
+.received-card,
+.request-detail {
+  padding: var(--card-pad);
+  min-width: 0;
+}
+.request-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.request-heading h4 {
+  margin: 0;
+  font-size: 18px;
+  letter-spacing: -0.35px;
+}
+.request-state[data-state='draft'] {
+  background: var(--wash);
+  color: var(--ink-secondary);
+}
+.request-state[data-state='awaitingVerification'] {
+  background: #fff1ce;
+  color: #7a4918;
+}
+.request-card > p {
+  margin-block: 4px;
+  color: var(--muted);
+}
+.request-card > .request-partner {
+  color: inherit;
+  font-weight: 600;
+}
+.request-card .account-panel,
+.received-card .account-panel {
+  margin: 18px 0 0;
+  padding: 18px 0 0;
+  border-top: 1px solid var(--line);
+}
+.request-card .account-panel > h4 {
+  font-size: 18px;
+  color: var(--green);
+}
+.request-card .account-panel > .button,
+.received-card .account-panel > .button {
+  margin: 14px 10px 0 0;
+}
+.request-card .account-panel.panel {
+  padding: var(--card-pad);
+  background: var(--wash);
+}
+.request-card > .button,
+.received-card > .button {
+  margin: 16px 12px 0 0;
+}
+.invitation-link {
+  display: flex;
+  align-items: end;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.invitation-link label {
+  flex: 1 1 270px;
+  margin: 0;
+  min-width: 0;
+}
+.invitation-link > .button {
+  margin: 0;
+}
+main[data-page='organizations'] > details,
+.organization-space > details {
+  border-block-start: 1px solid var(--line);
+  padding-top: 16px;
+  margin-top: 24px;
+}
+main:is([data-page='organizations'], [data-page='received']) summary {
+  padding-block: 8px;
+  line-height: 1.55;
+  font-weight: 600;
+  font-size: 14px;
+}
+.request-card details {
+  margin-top: 10px;
+}
+main[data-page='organizations'] details > form {
+  margin: 16px 0;
+}
+.request-detail,
+.received-card {
+  margin-bottom: var(--space);
+}
+.request-detail :is(h2, h3),
+.received-card h2 {
+  margin-bottom: 12px;
+}
+.request-detail p,
+.received-card p {
+  margin-block: 6px;
+}
+.request-detail ul {
+  font-size: 14px;
+  line-height: 1.65;
+  padding-inline-start: 22px;
+}
+.inbox-empty {
+  padding: clamp(36px, 6vw, 68px) var(--card-pad);
+  text-align: center;
+  color: var(--muted);
+}
+main .annual-billing .account-panel {
+  margin: 0;
+  padding: 16px 0 10px;
+  border-top: 1px solid var(--line);
+}
+.annual-options article {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+}
+.annual-options article .button {
+  margin-top: auto;
+}
+@media (max-width: 840px) {
+  .contract-fields {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 700px) {
+  .form-grid,
+  .organization-select,
+  .allowance {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .allowance > .allowance-state {
+    grid-area: auto;
+    justify-self: start;
+  }
+  .request-composer fieldset {
+    padding: 17px 14px;
+  }
+  .request-composer > .button,
+  .invitation-link .button {
+    width: 100%;
+  }
+  .request-card .account-panel > .button,
+  .received-card .account-panel > .button,
+  .request-card > .button {
+    margin-right: 0;
+    width: 100%;
+  }
+  .control-shortcuts button > svg:first-child {
+    width: 36px;
+    height: 36px;
+    padding: 8px;
+  }
+  .control-actions .control-shortcuts button {
+    gap: 12px;
+  }
+  .control-shortcuts {
+    gap: 12px;
+  }
+  .auth-page {
+    padding-block: 4px;
+  }
+}
+
+main > .notice {
+  margin-bottom: var(--space);
+}
+main > .panel > [role='alert']:first-child {
+  margin-bottom: 16px;
+}
+main:is([data-page='vat-response'], [data-page='royalty-authority']) > .panel:not(.form-panel) {
+  padding: var(--card-pad);
+}
+.catalog-controls {
+  padding: var(--card-pad);
+  margin-bottom: 32px;
+}
+.catalog-controls > p {
+  color: var(--muted);
+  margin: 8px 0 20px;
+}
+.catalog-controls .control-choices {
+  gap: 14px;
+}
+.catalog-controls .button {
+  justify-content: space-between;
+  text-align: left;
+  min-height: 48px;
+}
+@media (max-width: 700px) {
+  main .stats {
+    grid-template-columns: minmax(0, 1fr);
+    margin: 0 0 var(--space);
+    gap: 10px;
+  }
+  main .stats .stat {
+    padding: 15px 19px;
+  }
+  main .stats .stat > div {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 4px 16px;
+  }
+  main .stats .stat > div > span {
+    font-size: 14px;
+    font-weight: 600;
+    color: inherit;
+  }
+  main .stats .stat strong {
+    grid-area: 1/2/3/3;
+    margin: 0;
+    text-align: right;
+  }
+  main .stats .stat small {
+    grid-area: 2/1;
+    margin: 0;
+  }
+}

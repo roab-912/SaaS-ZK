@@ -41,11 +41,13 @@ for (const engine of [ENGINE, PLONK_ENGINE, FFLONK_ENGINE]) {
       data: {},
     });
     await page.reload();
+    await page.getByRole('button', { name: 'Mon compte', exact: true }).click();
     await page.getByRole('button', { name: 'Mon abonnement', exact: true }).click();
     await expect(
       page.getByRole('button', { name: 'Configurer Stripe pour souscrire' }).first(),
     ).toBeVisible();
     await page.getByRole('button', { name: 'Vue d’ensemble' }).click();
+    await page.getByRole('button', { name: 'Plus', exact: true }).click();
     await page.getByRole('button', { name: /^Mes circuits/ }).click();
     await page.getByText('Options avancées', { exact: true }).click();
     await expect(page.getByLabel('Moteur de preuve')).toHaveValue(ENGINE);
@@ -134,21 +136,25 @@ for (const engine of [ENGINE, PLONK_ENGINE, FFLONK_ENGINE]) {
     await publicPage.getByRole('button', { name: 'Vérifier la preuve', exact: true }).click();
     await expect(publicPage.getByText('Preuve invalide', { exact: true })).toBeVisible();
     await publicContext.close();
+    await page.getByRole('button', { name: 'Plus', exact: true }).click();
     await page.getByRole('button', { name: 'Mes circuits', exact: false }).click();
     await page.getByRole('button', { name: /^Condition de majorité/ }).click();
     await expect(page.getByLabel('Moteur de preuve')).toHaveValue(engine);
     await expect(
       page.getByRole('option', { name: new RegExp(engineName(engine).replaceAll('/', '\\/')) }),
     ).toHaveAttribute('value', engine);
+    await page.getByRole('button', { name: 'Mon compte', exact: true }).click();
     await page.getByRole('button', { name: 'Mon abonnement' }).click();
     await page.request.post('/__test__/subscription', {
       headers: { Origin: 'http://localhost:3001' },
       data: { active: false },
     });
     await page.reload();
+    await page.getByRole('button', { name: 'Plus', exact: true }).click();
     await page.getByRole('button', { name: 'Mes preuves', exact: true }).click();
     await expect(page.getByRole('heading', { name: 'Condition de majorité' })).toBeVisible();
     await page.reload();
+    await page.getByRole('button', { name: 'Plus', exact: true }).click();
     await page.getByRole('button', { name: 'Mes circuits', exact: false }).click();
     await expect(page.getByRole('button', { name: /^Condition de majorité/ })).toBeVisible();
     expect(errors).toEqual([]);
@@ -190,6 +196,7 @@ for (const engine of [ENGINE, PLONK_ENGINE, FFLONK_ENGINE]) {
       data: {},
     });
     await page.reload();
+    await page.getByRole('button', { name: 'Mon compte', exact: true }).click();
     await page.getByRole('button', { name: 'Mon abonnement', exact: true }).click();
     await expect(
       page.getByRole('button', { name: 'Configurer Stripe pour souscrire' }).first(),
@@ -308,10 +315,12 @@ for (const privateInput of [false, true]) {
         data: {},
       });
       await page.reload();
+      await page.getByRole('button', { name: 'Mon compte', exact: true }).click();
       await page.getByRole('button', { name: 'Mon abonnement', exact: true }).click();
       await expect(
         page.getByRole('button', { name: 'Configurer Stripe pour souscrire' }).first(),
       ).toBeVisible();
+      await page.getByRole('button', { name: 'Plus', exact: true }).click();
       await page.getByRole('button', { name: 'Sources de confiance', exact: true }).click();
       await expect(page.getByText('Aucune source disponible')).toBeVisible();
       await expect(page.getByRole('article', { name: 'FranceConnect — à venir' })).toHaveAttribute(
@@ -380,6 +389,7 @@ for (const privateInput of [false, true]) {
         }
       });
       await issuerPage.goto('/');
+      await issuerPage.getByRole('button', { name: 'Plus', exact: true }).click();
       await issuerPage.getByRole('button', { name: 'Sources de confiance', exact: true }).click();
       await issuerPage.getByRole('button', { name: 'Créer une attestation', exact: true }).click();
       await expect(
@@ -541,6 +551,7 @@ test('new circuit and removal of birth both allow a single integer equals 18', a
     data: {},
   });
   await page.reload();
+  await page.getByRole('button', { name: 'Mon compte', exact: true }).click();
   await page.getByRole('button', { name: 'Mon abonnement', exact: true }).click();
   await expect(
     page.getByRole('button', { name: 'Configurer Stripe pour souscrire' }).first(),
@@ -601,6 +612,7 @@ test('one offline verifier for all approved sources is visible on mobile', async
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await page.getByRole('button', { name: 'Ouvrir le menu' }).click();
+  await page.getByRole('button', { name: 'Plus', exact: true }).click();
   await page.getByRole('button', { name: 'Sources de confiance', exact: true }).click();
   await expect(
     page.getByRole('link', { name: 'Télécharger le vérificateur hors ligne' }),

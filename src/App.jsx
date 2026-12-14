@@ -1,6 +1,6 @@
 import { Faq } from './features/guide/FaqPage.jsx';
 import { AccountPage } from './features/account/AccountPage.jsx';
-import { ThemeControl } from './components/ThemeControl.jsx';
+import { Navigation } from './components/Navigation.jsx';
 import { SearchField } from './components/SearchField.jsx';
 import { matchesSearch } from './lib/search.js';
 import { VatPage, VatResponse } from './features/vat/VatPage.jsx';
@@ -10,27 +10,7 @@ import React, { lazy, Suspense } from 'react';
 import { billingPath } from './features/billing/billing-model.js';
 const PaymentPage = lazy(() => import('./features/billing/PaymentPage.jsx'));
 import { useState, useEffect, useRef } from 'react';
-import {
-  ArrowUpRight,
-  BadgeCheck,
-  Check,
-  ChevronRight,
-  CircleHelp,
-  CreditCard,
-  FileCheck2,
-  Fingerprint,
-  GitBranch,
-  LayoutDashboard,
-  LoaderCircle,
-  LockKeyhole,
-  LogOut,
-  Menu,
-  Plus,
-  Settings2,
-  ShieldCheck,
-  Users,
-  X,
-} from 'lucide-react';
+import { Check, CircleHelp, GitBranch, LoaderCircle, LockKeyhole, Plus, X } from 'lucide-react';
 import { Button, Empty, PageHeading, AccountEmpty } from './components/ui.jsx';
 import { api } from './lib/api.js';
 import { canonical, template, validateCircuit } from '../shared/circuit.mjs';
@@ -215,7 +195,7 @@ export function App() {
     // Leave the first Tab for the skip link. Move focus only after in-app navigation.
     if (loading || previousPage.current === page) return;
     previousPage.current = page;
-    document.querySelector('.main-shell')?.scrollIntoView?.({ block: 'start' });
+    document.querySelector('.app')?.scrollIntoView?.({ block: 'start' });
     if (['login', 'register'].includes(page)) return;
     const heading = document.querySelector('main h1');
     if (heading) {
@@ -361,249 +341,41 @@ export function App() {
       c.id,
     ),
   );
-  const navs = [
-    ['home', LayoutDashboard, 'Vue d’ensemble'],
-    ['circuits', GitBranch, 'Mes circuits'],
-    ['proofs', FileCheck2, 'Mes preuves'],
-    ['verify', ShieldCheck, 'Vérifier une preuve'],
-  ];
+  const logout = async () => {
+    try {
+      await api('/auth/logout', {});
+      setSession((s) => ({ ...s, user: null, usage: null }));
+      setCircuits([]);
+      setProofs([]);
+      setSelected(null);
+      setVerifyFile(null);
+      setAuth(null);
+      nav('login');
+    } catch (e) {
+      notify(e.message, true);
+    }
+  };
   return (
     <div className="app">
       <a
         className="skip-link"
+        inert={mobile || !!auth}
         href="#main-content"
         onClick={() => document.getElementById('main-content')?.focus()}
       >
         Aller au contenu principal
       </a>
-      <aside
-        inert={!!auth}
-        role={mobile ? 'dialog' : undefined}
-        aria-modal={mobile ? true : undefined}
-        aria-label="Navigation principale"
-        id="main-navigation"
-        className={'sidebar ' + (mobile ? 'open' : '')}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') {
-            setMobile(false);
-            document.querySelector('.mobile-menu')?.focus();
-          }
-        }}
-      >
-        {mobile && (
-          <button
-            className="icon-button mobile-close"
-            aria-label="Fermer le menu"
-            onClick={() => {
-              setMobile(false);
-              document.querySelector('.mobile-menu')?.focus();
-            }}
-          >
-            <X size={20} />
-          </button>
-        )}
-        <a
-          className="brand"
-          href="/"
-          onClick={(e) => {
-            e.preventDefault();
-            nav('home');
-          }}
-        >
-          <span className="brand-icon">
-            <Fingerprint size={29} />
-          </span>
-          clair<span className="brand-dot">.</span>
-        </a>
-        <button
-          type="button"
-          className="workspace"
-          aria-label="Ouvrir mon espace personnel"
-          aria-current={page === 'account' ? 'page' : undefined}
-          onClick={() => nav('account')}
-        >
-          <span className="workspace-avatar">{user ? user.email[0].toUpperCase() : 'P'}</span>
-          <span>
-            <strong>Espace personnel</strong>
-            <small>{user ? 'Votre atelier de preuves' : 'Découvrez Clair'}</small>
-          </span>
-          <ChevronRight size={15} />
-        </button>
-        <div className="nav-label">VOTRE ESPACE</div>
-        <nav>
-          {user && (
-            <button
-              className={'nav-item ' + (page === 'received' ? 'active' : '')}
-              aria-current={page === 'received' ? 'page' : undefined}
-              onClick={() => nav('received')}
-            >
-              <FileCheck2 size={19} />
-              Demandes reçues
-            </button>
-          )}
-          {user && (
-            <button
-              className={'nav-item ' + (page === 'organizations' ? 'active' : '')}
-              aria-current={page === 'organizations' ? 'page' : undefined}
-              onClick={() => nav('organizations')}
-            >
-              <Users size={19} />
-              Espaces organisation
-            </button>
-          )}
-          {navs.map(([id, Icon, label]) => (
-            <button
-              key={id}
-              aria-current={page === id ? 'page' : undefined}
-              className={
-                'nav-item ' +
-                (page === id || (id === 'circuits' && ['editor', 'generate', 'vat'].includes(page))
-                  ? 'active'
-                  : '')
-              }
-              onClick={() => nav(id)}
-            >
-              <Icon size={19} />
-              {label}
-              {id === 'circuits' && circuits.length > 0 && (
-                <span className="nav-count">{circuits.length}</span>
-              )}
-            </button>
-          ))}
-        </nav>
-        <div className="nav-label second">PARAMÈTRES</div>
-        <nav>
-          <button
-            className={
-              'nav-item ' +
-              (['issuers', 'attestation', 'vat-authority', 'demo-tva'].includes(page)
-                ? 'active'
-                : '')
-            }
-            onClick={() => nav('issuers')}
-            aria-current={page === 'issuers' ? 'page' : undefined}
-          >
-            <BadgeCheck size={19} />
-            Sources de confiance
-          </button>
-          {user?.admin && (
-            <button
-              className={'nav-item ' + (page === 'admin' ? 'active' : '')}
-              onClick={() => nav('admin')}
-              aria-current={page === 'admin' ? 'page' : undefined}
-            >
-              <Users size={19} />
-              Administration
-            </button>
-          )}
-          <button
-            className={'nav-item ' + (page === 'billing' ? 'active' : '')}
-            onClick={() => nav('billing')}
-            aria-current={page === 'billing' ? 'page' : undefined}
-          >
-            <CreditCard size={19} />
-            Mon abonnement
-          </button>
-        </nav>
-        <div className="sidebar-bottom">
-          <div className="privacy-card">
-            <LockKeyhole size={19} />
-            <strong>Vos données restent à vous.</strong>
-            <p>Les preuves sont calculées sur votre appareil.</p>
-            <button onClick={() => nav('guide')}>
-              Comprendre le zero knowledge <ArrowUpRight size={14} />
-            </button>
-          </div>
-          <button className="account" onClick={() => (user ? nav('account') : nav('login'))}>
-            <span className="avatar">
-              {user ? user.email[0].toUpperCase() : <Users size={18} />}
-            </span>
-            <span>
-              <strong>{user ? user.email.split('@')[0] : 'Mon compte'}</strong>
-              <small>
-                {user ? (user.active ? 'Abonnement actif' : 'Sans abonnement') : 'Se connecter'}
-              </small>
-            </span>
-            <Settings2 size={16} />
-          </button>
-        </div>
-      </aside>
-      {mobile && (
-        <button
-          className="scrim"
-          aria-label="Fermer le menu en cliquant à l’extérieur"
-          onClick={() => setMobile(false)}
-        />
-      )}
+      <Navigation
+        page={page}
+        user={user}
+        navigate={nav}
+        mobile={mobile}
+        setMobile={setMobile}
+        auth={auth}
+        logout={logout}
+      />
       <div className="main-shell" inert={mobile || !!auth}>
-        <header className="topbar">
-          <div className="breadcrumb">
-            <button
-              className="icon-button mobile-menu"
-              aria-expanded={mobile}
-              aria-controls="main-navigation"
-              aria-label="Ouvrir le menu"
-              onClick={() => setMobile(true)}
-            >
-              <Menu size={20} />
-            </button>
-            <a
-              className="breadcrumb-workspace"
-              href="/espace-personnel"
-              onClick={(e) => {
-                e.preventDefault();
-                nav('account');
-              }}
-            >
-              Espace personnel
-            </a>
-            <ChevronRight size={14} />
-            <strong>{pageTitles[page]}</strong>
-          </div>
-          <div className="top-actions">
-            <ThemeControl />
-            <span className="local-indicator">
-              <span />
-              Calcul local
-            </span>
-            <button
-              className="icon-button"
-              aria-label="FAQ"
-              title="Questions fréquentes"
-              onClick={() => nav('faq')}
-            >
-              <CircleHelp size={19} />
-            </button>
-            {user ? (
-              <button
-                className="icon-button"
-                aria-label="Se déconnecter"
-                title="Se déconnecter"
-                onClick={async () => {
-                  try {
-                    await api('/auth/logout', {});
-                    setSession((s) => ({ ...s, user: null, usage: null }));
-                    setCircuits([]);
-                    setProofs([]);
-                    setSelected(null);
-                    setVerifyFile(null);
-                    setAuth(null);
-                    nav('login');
-                  } catch (e) {
-                    notify(e.message, true);
-                  }
-                }}
-              >
-                <LogOut size={18} />
-              </button>
-            ) : !['login', 'register'].includes(page) ? (
-              <Button variant="small secondary" onClick={() => nav('login')}>
-                Connexion
-              </Button>
-            ) : null}
-          </div>
-        </header>
-        <main id="main-content" tabIndex={-1}>
+        <main data-page={page} id="main-content" tabIndex={-1}>
           <p className="print-fallback">
             Pour imprimer un rapport public, ouvrez une preuve et lancez sa vérification.
           </p>

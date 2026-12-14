@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { ClipboardCheck, FolderOpen, Building2 } from 'lucide-react';
 import { api } from '../../lib/api.js';
 import { Button, PageHeading } from '../../components/ui.jsx';
 import { getControl, currentControl } from '../../../shared/control-catalog.mjs';
@@ -146,11 +147,14 @@ function ControlDraftComposer({
 
   return (
     <form
-      className="panel account-panel"
+      className="panel account-panel request-composer"
       aria-label={initial ? 'Modifier le brouillon' : 'Préparer un contrôle'}
       onSubmit={submit}
     >
-      <h3>{initial ? 'Modifier le brouillon' : 'Préparer un contrôle'}</h3>
+      <div className="workspace-title">
+        <ClipboardCheck size={23} aria-hidden="true" />
+        <h3>{initial ? 'Modifier le brouillon' : 'Préparer un contrôle'}</h3>
+      </div>
       <p>Vérifiez votre brouillon avant l’envoi. Aucun contrôle ne sera réservé à cette étape.</p>
       {initial?.version === 1 && (
         <p role="status">Enregistrez le brouillon pour le mettre à jour avec le modèle financé.</p>
@@ -177,15 +181,17 @@ function ControlDraftComposer({
       <p className="help">
         {control.question} Exemple du résultat : {describeFields(control.publicFields)}.
       </p>
-      <label>
-        Entreprise partenaire (nom ou SIREN)
-        <input name="partner" defaultValue={initial?.partner ?? ''} maxLength={128} required />
-      </label>
-      <label>
-        Adresse du contact invité
-        <input name="contact" type="email" defaultValue={initial?.contact ?? ''} required />
-      </label>
       <div className="form-grid">
+        <label>
+          Entreprise partenaire (nom ou SIREN)
+          <input name="partner" defaultValue={initial?.partner ?? ''} maxLength={128} required />
+        </label>
+        <label>
+          Adresse du contact invité
+          <input name="contact" type="email" defaultValue={initial?.contact ?? ''} required />
+        </label>
+      </div>
+      <div className="form-grid request-dates">
         <label>
           Début de la période
           <input
@@ -216,45 +222,47 @@ function ControlDraftComposer({
       {module === 'royalties' && (
         <fieldset>
           <legend>Conditions du contrat</legend>
-          <label>
-            Référence du contrat
-            <input
-              name="contractId"
-              maxLength={128}
-              defaultValue={initialParameters.contractId}
-              required
-            />
-          </label>
-          <label>
-            Version du contrat
-            <input
-              name="contractVersion"
-              maxLength={128}
-              defaultValue={initialParameters.contractVersion}
-              required
-            />
-          </label>
-          <label>
-            Référence du produit
-            <input
-              name="productReference"
-              maxLength={128}
-              defaultValue={initialParameters.productReference}
-              required
-            />
-          </label>
-          <label>
-            Taux de redevance (%)
-            <input
-              name="rate"
-              type="number"
-              min="0"
-              max="100"
-              step="0.01"
-              defaultValue={Number(initialParameters.rateBps ?? 0) / 100}
-              required
-            />
-          </label>
+          <div className="form-grid contract-fields">
+            <label>
+              Référence du contrat
+              <input
+                name="contractId"
+                maxLength={128}
+                defaultValue={initialParameters.contractId}
+                required
+              />
+            </label>
+            <label>
+              Version du contrat
+              <input
+                name="contractVersion"
+                maxLength={128}
+                defaultValue={initialParameters.contractVersion}
+                required
+              />
+            </label>
+            <label>
+              Référence du produit
+              <input
+                name="productReference"
+                maxLength={128}
+                defaultValue={initialParameters.productReference}
+                required
+              />
+            </label>
+            <label>
+              Taux de redevance (%)
+              <input
+                name="rate"
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                defaultValue={Number(initialParameters.rateBps ?? 0) / 100}
+                required
+              />
+            </label>
+          </div>
         </fieldset>
       )}
       {control.sourceModes.length > 1 && (
@@ -543,8 +551,9 @@ function Workspace({ org, name, issuers, requestedModule }) {
   );
   const countLabel = (n, label) => n + ' ' + label + (n > 1 ? 's' : '');
   return (
-    <section aria-label={'Espace de ' + name}>
-      <h2>
+    <section className="organization-space" aria-label={'Espace de ' + name}>
+      <h2 className="workspace-title">
+        <Building2 size={22} aria-hidden="true" />
         {name} · {roles[data.role]}
       </h2>
       {isAdmin && (
@@ -561,7 +570,11 @@ function Workspace({ org, name, issuers, requestedModule }) {
         </p>
       )}
       {data.periods.map((p) => (
-        <section className="panel" key={p.id} aria-label={(p.annual ? '' : 'Devis ') + p.quote}>
+        <section
+          className="panel allowance"
+          key={p.id}
+          aria-label={(p.annual ? '' : 'Devis ') + p.quote}
+        >
           <h3>
             {!p.annual && 'Devis '}
             {p.quote}
@@ -569,14 +582,14 @@ function Workspace({ org, name, issuers, requestedModule }) {
           <p>
             Du {p.starts} au {p.ends} · {p.modules.map((m) => currentControl(m).title).join(' et ')}
           </p>
-          <p>
+          <p className="allowance-count">
             {p.current === false ? 'Aucun nouvel envoi' : countLabel(p.available, 'disponible')} ·{' '}
             {countLabel(p.reserved, 'réservé')} · {countLabel(p.consumed, 'consommé')}
           </p>
           <p>
             Entreprises partenaires : {p.partners} sur {p.seats}
           </p>
-          <p>
+          <p className="allowance-state">
             {p.annual
               ? p.current
                 ? 'Forfait annuel actif'
@@ -628,7 +641,7 @@ function Workspace({ org, name, issuers, requestedModule }) {
         </section>
       )}
       {invitationLink && (
-        <section className="panel account-panel">
+        <section className="panel account-panel invitation-link">
           <label>
             Lien d’invitation (à transmettre manuellement)
             <input readOnly value={invitationLink} onFocus={(event) => event.target.select()} />
@@ -638,9 +651,12 @@ function Workspace({ org, name, issuers, requestedModule }) {
       )}
       {error && <p role="alert">{error}</p>}
       {data.requests.length > 0 && (
-        <section className="panel">
-          <h3>Mes demandes</h3>
-          <div className="account-panel">
+        <section className="request-library">
+          <div className="workspace-title">
+            <FolderOpen size={23} aria-hidden="true" />
+            <h3>Mes demandes</h3>
+          </div>
+          <div className="form-grid request-filters">
             <label>
               Filtrer par partenaire
               <input
@@ -662,11 +678,18 @@ function Workspace({ org, name, issuers, requestedModule }) {
             </label>
           </div>
           {!visible.length && <p role="status">Aucune demande ne correspond à ces filtres.</p>}
-          <ul>
+          <ul className="request-list">
             {visible.map((r) => (
-              <li className="panel" key={r.id}>
-                {r.partner} · {r.contact} · {getControl(r.module, r.version).title} ·{' '}
-                <strong>{stateNames[r.state]}</strong>
+              <li className="panel request-card" key={r.id}>
+                <div className="request-heading">
+                  <h4>{getControl(r.module, r.version).title}</h4>
+                  <strong className="request-state" data-state={r.state}>
+                    {stateNames[r.state]}
+                  </strong>
+                </div>
+                <p className="request-partner">
+                  {r.partner} · {r.contact}
+                </p>
                 <p>
                   Dossier {r.id.slice(0, 8)} · Révision {r.revision}{' '}
                   {r.previous_request && ' · suite du dossier ' + r.previous_request.slice(0, 8)}
@@ -906,7 +929,7 @@ export function Organizations({ user, requestedModule }) {
       />
       {error && <p role="alert">{error}</p>}
       {organizations.length > 0 && (
-        <label>
+        <label className="organization-select">
           Organisation active
           <select value={selected} onChange={(e) => select(e.target.value)}>
             {organizations.map((o) => (

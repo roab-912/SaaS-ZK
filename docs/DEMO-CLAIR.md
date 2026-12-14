@@ -21,6 +21,13 @@ Sous PowerShell, utilisez `npm.cmd` si l’exécution de `npm.ps1` est bloquée.
 
 Chaque lancement crée une base en mémoire, une clé de signature éphémère, une source approuvée **Facturation Atelier** et quatre contrôles pour trois partenaires. La base habituelle du projet reste intacte. La vidéo commence avec les comptes connectés.
 
+## Retrouver les actions
+
+- **Vue d’ensemble** permet de choisir un contrôle. **Espaces organisation** regroupe les demandes envoyées et les forfaits des organisations. **Demandes reçues** rassemble les dossiers auxquels répondre.
+- **Vérifier une preuve** reste accessible sans connexion. Ouvrez **Plus** pour retrouver les preuves archivées, les circuits, les sources et l’aide.
+- Après connexion, cliquez sur votre initiale en haut à droite pour ouvrir **Espace personnel**, **Mon abonnement** ou vous déconnecter. Le bouton d’apparence permet de passer du thème clair au thème sombre.
+- Sur téléphone, ouvrez le menu en haut à gauche. **Plus** déplie les outils complémentaires dans ce menu.
+
 ## 1. Demander des redevances
 
 Dans la fenêtre du demandeur, cliquez sur **Redevances sur ventes** depuis la vue d’ensemble. Vérifiez que l’organisation active est **Atelier Clair**.

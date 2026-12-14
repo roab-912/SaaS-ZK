@@ -15,6 +15,7 @@ test('ready income circuit generates a false proof at equality without an editor
     data: {},
   });
   await page.reload();
+  await page.getByRole('button', { name: 'Plus', exact: true }).click();
   await page.getByRole('button', { name: /^Mes circuits/ }).click();
   const bodies = [];
   page.on('request', (r) => {
@@ -33,12 +34,14 @@ test('ready income circuit generates a false proof at equality without an editor
   });
   expect(bodies.join('\n')).not.toContain('87654');
   expect(await (await page.request.get('/api/circuits')).json()).toHaveLength(1);
+  await page.getByRole('button', { name: 'Plus', exact: true }).click();
   await page.getByRole('button', { name: /^Mes circuits/ }).click();
   await page.getByRole('button', { name: 'Utiliser Revenu supérieur à un seuil' }).click();
   await expect(page.getByRole('heading', { name: 'Générer une preuve' })).toBeVisible();
   expect(await (await page.request.get('/api/circuits')).json()).toHaveLength(1);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole('button', { name: 'Ouvrir le menu' }).click();
+  await page.getByRole('button', { name: 'Plus', exact: true }).click();
   await page.getByRole('button', { name: /^Mes circuits/ }).click();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.screenshot({ path: 'test-results/catalog-mobile.png', fullPage: true });

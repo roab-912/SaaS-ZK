@@ -22,7 +22,9 @@ test('a free account creates and opens its isolated organization workspace', asy
     page.getByRole('heading', { name: 'Entreprise de démonstration · Administrateur' }),
   ).toBeVisible();
   await expect(page.getByText(/En attente d’un devis pilote/)).toBeVisible();
+  await page.getByRole('button', { name: 'Mon compte', exact: true }).click();
   await expect(page.getByText('Mon abonnement', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
   await page.getByRole('button', { name: 'Forfait annuel et factures' }).click();
   await expect(page.getByText(/tarifs annuels ne sont pas encore configurés/)).toBeVisible();
 });

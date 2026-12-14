@@ -75,7 +75,7 @@ Référence : [essais dans Stripe Checkout](https://docs.stripe.com/payments/che
 ## Tester
 
 1. Créer un compte Clair : il doit rester inactif et refuser la création d’un circuit.
-2. Ouvrir Mon abonnement : vérifier les montants et périodicités configurés dans Stripe.
+2. Cliquer sur son initiale en haut à droite et ouvrir **Mon abonnement**. Vérifier les montants et périodicités configurés dans Stripe.
 3. Choisir une offre et terminer Checkout avec la carte de test **4242 4242 4242 4242**, une date future et un CVC à trois chiffres.
 4. Vérifier la réception du webhook dans le terminal et l’activation de l’essai. Le bouton Actualiser le statut permet aussi de relire Stripe.
 5. Dans Gérer mon abonnement, changer d’offre : lire le montant avant de confirmer. Pendant l’essai, ce changement termine immédiatement l’essai. Confirmer le paiement si la banque le demande. Vérifier ensuite la mise à jour des quotas. Annuler puis réactiver le renouvellement et tester la mise à jour de carte. Après une annulation effective, aucun second essai ne doit être accordé.
