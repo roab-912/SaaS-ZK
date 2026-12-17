@@ -1,4 +1,4 @@
-# Clair 2.0
+# Clair
 
 **Vérifiez un montant sans recevoir les factures de votre partenaire.** Clair permet à une organisation de demander un contrôle de redevances ou de TVA facturée. Le partenaire répond avec un compte gratuit. Son navigateur calcule la preuve et lui montre ce qu’il va partager.
 
