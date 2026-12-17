@@ -1,61 +1,61 @@
 # Clair
 
-**Vérifiez un montant sans recevoir les factures de votre partenaire.** Clair permet à une organisation de demander un contrôle de redevances ou de TVA facturée. Le partenaire répond avec un compte gratuit. Son navigateur calcule la preuve et lui montre ce qu’il va partager.
+**Verify an amount without receiving your partner’s invoices.** With Clair, an organization can ask a partner to verify royalties or VAT charged on sales. The partner responds using a free account. Their browser generates the proof and shows them what they’ll share before they send it.
 
-[![Voir la démonstration de Clair en 2 min 50. Du contrôle à la preuve, 300 € de redevances et 19,10 € de TVA facturée.](videos/2026-12-14/clair-2.0.png)](videos/2026-12-14/clair-2.0.mp4?raw=true)
+[![Watch the 2-minute, 50-second Clair demo. Follow €300 in royalties and €19.10 in VAT from the initial requests to the verified proofs.](videos/2026-12-14/clair-2.0.png)](videos/2026-12-14/clair-2.0.mp4?raw=true)
 
-[Voir la vidéo MP4](videos/2026-12-14/clair-2.0.mp4?raw=true) · [Rejouer les étapes](docs/DEMO-CLAIR.md) · [Examiner les preuves et les reçus](docs/recette-2.0/README.md)
+[Watch the video (MP4)](videos/2026-12-14/clair-2.0.mp4?raw=true) · [Follow the walkthrough](docs/DEMO-CLAIR.md) · [Inspect the proofs and receipts](docs/recette-2.0/README.md)
 
-La vidéo suit trois personnes dans l’application. Les données sont fictives, les calculs sont réels et les temps d’attente sont raccourcis. Les légendes en français permettent de suivre la démonstration sans son.
+The video follows three people as they use Clair. It shows real calculations on fictional data, with shorter wait times. French captions let you follow the demo without sound.
 
-| Repère | Ce que vous verrez                                                                                                             |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------ |
-| 00:04  | Le demandeur invite un partenaire pour contrôler les redevances d’un produit à 3 %.                                            |
-| 00:29  | Le partenaire charge ses ventes, calcule **300,00 €** et transmet sa réponse gratuitement.                                     |
-| 00:51  | Le demandeur vérifie le résultat, accepte le montant et exporte la preuve.                                                     |
-| 01:10  | Un tiers sans compte vérifie la preuve et la compare à la référence de la demande.                                             |
-| 01:22  | Le demandeur exige une source signée pour la TVA. La facture et l’avoir donnent **19,10 €**.                                   |
-| 02:19  | Après deux vérifications, il reste deux contrôles sur quatre. L’administrateur consulte les forfaits annuels dans Stripe test. |
+| Time  | What you’ll see                                                                                                     |
+| ----- | ------------------------------------------------------------------------------------------------------------------- |
+| 00:04 | The requester invites a partner to verify a 3% royalty on sales of a specific product.                              |
+| 00:29 | The partner imports sales data, calculates **€300.00** in royalties and submits the response for free.              |
+| 00:51 | The requester verifies the result, accepts the amount and exports the proof.                                        |
+| 01:10 | A third party verifies the proof without an account and checks it against the request reference.                    |
+| 01:22 | The requester requires signed data for the VAT check. The invoice and credit note yield **€19.10** in net VAT.      |
+| 02:19 | After two verifications, two of the four checks remain. The administrator reviews annual plans in Stripe test mode. |
 
-## Qui paie le contrôle ?
+## Who pays for the check?
 
-L’organisation demandeuse finance le contrôle. L’envoi réserve une unité de son forfait. **Seule la première vérification réussie dans le dossier consomme cette unité.** Le partenaire ne fournit aucune carte. La relecture et la vérification publique restent gratuites.
+The requesting organization pays for the check. Sending a request reserves one credit from its plan. **Only the first successful verification for that request uses the credit.** The partner doesn’t need a payment card. Reviewing the result again and verifying the proof publicly are free.
 
-## Essayer Clair
+## Try Clair
 
-Depuis la racine du dépôt, avec [Node.js 24.22.2](.node-version) et npm, installez les dépendances une fois puis lancez la démo.
+With [Node.js 24.22.2](.node-version) and npm installed, run these commands from the repository root to install the dependencies and start the demo. You only need to install the dependencies once.
 
 ```powershell
 npm ci
 npm run demo:clair
 ```
 
-Ouvrez [localhost:3003](http://localhost:3003) dans une fenêtre normale pour `gestion@example.test` et dans une fenêtre privée pour `partenaire@example.test`. Le terminal affiche le mot de passe temporaire et le dossier des exemples. Commencez par **Redevances sur ventes** et suivez le [guide pas à pas](docs/DEMO-CLAIR.md). Prévoyez une connexion pour le premier calcul.
+Open [localhost:3003](http://localhost:3003) in a regular browser window and sign in as `gestion@example.test`. Open the same address in a private window and sign in as `partenaire@example.test`. The terminal displays the temporary password and the path to the sample files. Start with **Sales royalties** (**Redevances sur ventes** in the French interface) and follow the [step-by-step guide](docs/DEMO-CLAIR.md). You may need an internet connection for the first calculation.
 
-La démo inclut quatre contrôles et une source fictive déjà approuvée. Elle utilise une base en mémoire et fonctionne sans Stripe. **Ctrl+C** arrête le serveur. Chaque lancement crée une session indépendante.
+The demo includes four checks and a preapproved fictional source. It uses an in-memory database and runs without Stripe. Press **Ctrl+C** to stop the server. Each run starts a separate session.
 
-Pour présenter aussi les abonnements, [configurez Stripe test](docs/DEMO-CLAIR.md#présenter-les-abonnements-stripe) puis lancez `npm run demo:clair -- --stripe`. Le parcours de contrôle reste le même. La vidéo s’arrête au récapitulatif du forfait, avant le paiement.
+To demonstrate subscriptions as well, [set up Stripe in test mode](docs/DEMO-CLAIR.md#présenter-les-abonnements-stripe) and run `npm run demo:clair -- --stripe`. The verification steps stay the same. The video ends at the plan summary, before payment.
 
-## Ce que la preuve permet de conclure
+## What the proof establishes
 
-| Contrôle                                 | Résultat et limites                                                                                                                                                                                              |
-| ---------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [Redevances](docs/PILOTE-REDEVANCES.md)  | Clair applique le taux du contrat aux ventes nettes du produit demandé. Le demandeur peut accepter une déclaration ou exiger une signature. Le taux et le montant peuvent révéler les ventes nettes.             |
-| [TVA facturée](docs/TVA.md)              | Clair vérifie la TVA des ventes diminuée de celle des avoirs sur un lot signé. Le calcul couvre les pièces prises en charge pour la période choisie et ne constitue pas une déclaration fiscale complète.        |
-| [Vérification publique](docs/OFFLINE.md) | Une preuve publique `.clair` permet de vérifier le calcul. Une référence reçue séparément permet de vérifier le lien avec la demande initiale. La vérification est aussi disponible hors ligne sous Windows x64. |
+| Check                                  | Result and limitations                                                                                                                                                                                              |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [Royalties](docs/PILOTE-REDEVANCES.md) | Clair applies the contract rate to net sales of the product specified in the request. The requester can accept self-reported data or require a signature. The rate and royalty amount can reveal net sales.         |
+| [VAT charged on sales](docs/TVA.md)    | Clair verifies the VAT on sales minus the VAT on credit notes in a signed batch. The calculation covers supported documents for the selected period and does not constitute a complete tax return.                  |
+| [Public verification](docs/OFFLINE.md) | Anyone can verify the calculation using a public `.clair` proof. A reference received separately lets you check that the proof matches the original request. Offline verification is also available on Windows x64. |
 
-Les factures, les lignes de vente et les clés privées restent sur l’appareil qui les traite. Le résultat public contient notamment des montants, la période et des identifiants. Une signature lie un lot à une clé approuvée. La source reste responsable de l’exhaustivité et de l’exactitude des données.
+Invoices, sales line items and private keys stay on the device that processes them. The public result includes amounts, the period and identifiers. A signature binds a batch to an approved key. The source remains responsible for the completeness and accuracy of the data.
 
-## Installer et évaluer le pilote
+## Set up and evaluate the pilot
 
-- [Demandes financées](docs/PARCOURS-1.7.md) · [Abonnements des organisations](docs/ABONNEMENTS-ORGANISATIONS.md) · [Comptes personnels](docs/BILLING.md)
-- [Essai avec deux organisations et vingt dossiers](docs/recette-2.0/README.md) · [Installation, sauvegarde et restauration](docs/recette-2.0/EXPLOITATION.md)
-- [Architecture](docs/ARCHITECTURE.md) · [Sources de confiance](docs/SOURCES.md) · [Sécurité](docs/SECURITY.md) · [Tests](docs/TESTING.md)
+- [Requester-funded checks](docs/PARCOURS-1.7.md) · [Organization subscriptions](docs/ABONNEMENTS-ORGANISATIONS.md) · [Personal accounts](docs/BILLING.md)
+- [Trial with two organizations and twenty cases](docs/recette-2.0/README.md) · [Installation, backup and recovery](docs/recette-2.0/EXPLOITATION.md)
+- [Architecture](docs/ARCHITECTURE.md) · [Trusted sources](docs/SOURCES.md) · [Security](docs/SECURITY.md) · [Testing](docs/TESTING.md)
 
-La version 2.0 vise le pilote sur une installation partagée avec SQLite. La commande `npm run test:release` rejoue les contrôles avec des données synthétiques dans `data/release-2.0/`. Elle ne contacte aucun prestataire de paiement.
+Version 2.0 targets a pilot on a shared installation using SQLite. The `npm run test:release` command repeats the checks with synthetic data in `data/release-2.0/` without contacting any payment provider.
 
 <details>
-<summary>English technical notes, original VAT demo and developer setup</summary>
+<summary>Technical notes, original VAT demo and developer setup</summary>
 
 The VAT demonstration uses fictional documents and a fictional issuer with real P-256 signatures and Noir / UltraHonk proofs. It is a prototype for testing and carries no tax authority approval. [VAT scope](docs/TVA.md) · [Client brief](docs/demo-tva/FICHE-CLIENT.md)
 
@@ -78,7 +78,7 @@ The [recorded VAT run of 2 November 2026](docs/demo-tva/MESURES-2026-11-02.md) u
 
 **Company / proof creator.** Import supported UBL invoices and credit notes in the browser, review validation and subtotals, and have an approved issuer certify the complete, closed period with its P-256 key. In the demo, the operator plays this fictional issuer; a real issuer would sign on its own infrastructure. The creator confirms the net amount, generates and locally checks the proof in a Web Worker, and shares the public `TVA.preuve.clair`. The certified batch containing the originals stays private for a separate document inspection. [Walkthrough](docs/demo-tva/DEMONSTRATION.md) · [Implementation](src/features/vat/VatPage.jsx) · [UBL import](docs/UBL.md)
 
-**Recipient / verifier.** Open **Vérifier une preuve** (`/?view=verify`), import the public `.clair` file and run verification without signing in. Check the company, period, document count, both VAT subtotals, circuit hash and issuer against the request and a trusted source register. The verifier reconstructs the public circuit; it does not trust a verification key supplied by the file. The result can also be printed as a public report. [Verification UI](src/features/proofs/VerifyProof.jsx) · [Proof operation](zk/operations.mjs) · [Walkthrough](docs/demo-tva/DEMONSTRATION.md)
+**Recipient / verifier.** Open **Verify a proof** (**Vérifier une preuve** in the French interface, `/?view=verify`), import the public `.clair` file and run verification without signing in. Check the company, period, document count, both VAT subtotals, circuit hash and issuer against the request and a trusted source register. The verifier reconstructs the public circuit. It does not trust a verification key supplied by the file. The result can also be printed as a public report. [Verification UI](src/features/proofs/VerifyProof.jsx) · [Proof operation](zk/operations.mjs) · [Walkthrough](docs/demo-tva/DEMONSTRATION.md)
 
 **A valid calculation and an approved source are separate conclusions.** The proof checks the committed, normalized inputs and VAT arithmetic. The issuer signature and current registry establish whether the source is approved; the circuit cannot discover an invoice omitted before certification or decide whether the issuer's tax classification is true. In the documented revocation exercise, an administrator revokes the fictional `demo-tva` source and verifies the same file again: the ZK proof remains valid, while the combined verdict fails because provenance is no longer approved. This is implemented as separate `proofValid` and `valid` results in [the proof operation](zk/operations.mjs) and exercised by [the demo script](scripts/benchmark-vat-demo.mjs). An offline verifier uses its downloaded registry snapshot, so later revocations require a refreshed snapshot. [Offline trust model](docs/OFFLINE.md#confiance-et-validité)
 
@@ -97,7 +97,7 @@ The demo command builds Clair and creates a new, gitignored `data/demo-tva/<sess
 
 For the shortest inspection, watch the video, read the [VAT walkthrough](docs/demo-tva/DEMONSTRATION.md), then inspect the [recorded results](docs/demo-tva/MESURES-2026-11-02.md). To verify a generated public file, use `http://localhost:3002/?view=verify`; public verification requires no account. A fresh demo kit does require a browser and may require Internet to obtain public Noir cryptographic parameters. The standard web path is likewise not fully offline. For a separate Windows verifier with bundled parameters and a trust snapshot, see the [two machine offline VAT exercise](docs/OFFLINE.md#démontrer-le-contrôle-tva-de-janvier-sur-deux-postes); preparing that distribution requires Internet, while verification on the second machine does not.
 
-The ordinary development app starts with `npm run dev` at **http://localhost:3000**. Its default local demo billing mode does not turn a new account into a subscribed account; generating and archiving proofs in the normal SaaS flow need account access and an active entitlement. Stripe test subscriptions need the keys, prices and webhook secret in [.env.example](.env.example), a Stripe test account and a Stripe webhook listener. Public verification and signing a VAT batch are available without that payment setup. See [billing setup and limits](docs/BILLING.md) and [VAT access rules](docs/TVA.md#utilisation).
+The ordinary development app starts with `npm run dev` at **http://localhost:3000**. Its default local demo billing mode does not turn a new account into a subscribed account; generating and archiving proofs in the normal SaaS flow need account access and an active entitlement. Stripe test subscriptions need the keys, prices and webhook secret in [.env.example](.env.example), a Stripe test account and a Stripe webhook listener. Public verification and signing a VAT batch are available without that payment setup. See [billing setup and limits](docs/BILLING.md) and [VAT access rules](docs/TVA.md#utilisation-personnelle).
 
 ## Engineering and scope
 
