@@ -1,82 +1,82 @@
-# Sécurité du MVP
+# MVP security
 
-## Périmètre de la recette 2.0
+## Scope of the 2.0 acceptance test
 
-Les [contrôles réseau et de confidentialité](recette-2.0/README.md) portent sur des données synthétiques, des corps JSON, des journaux applicatifs et les appels au client Stripe simulé. Ils ne constituent pas un audit indépendant de l’infrastructure. Les preuves publiques exposent des totaux et peuvent renseigner sur un petit lot. Les liens d’invitation, originaux, clés de signature et sauvegardes restent confidentiels.
+The [network and privacy checks](recette-2.0/README.md) cover synthetic data, JSON bodies, application logs and calls to the simulated Stripe client. An independent infrastructure audit remains outside their scope. Public proofs expose totals and may reveal information about small batches. Keep invitation links, originals, signing keys and backups confidential.
 
-Le [guide de reprise](recette-2.0/EXPLOITATION.md) décrit le contrôle de l’intégrité SQLite et la restauration dans un répertoire neuf. Restreindre les copies au même niveau que la base active et définir leur durée de conservation avant le pilote.
+The [recovery guide](recette-2.0/EXPLOITATION.md) describes SQLite integrity checks and restoration into a new directory. Protect copies to the same standard as the active database and define retention periods before the pilot.
 
-Ces contrôles améliorent la résistance du produit ; ils ne constituent pas un audit indépendant du compilateur ou des bibliothèques cryptographiques.
+These checks improve product resilience. The compiler and cryptographic libraries have not undergone an independent audit as part of this work.
 
-## Frontières de confiance
+## Trust boundaries
 
-L’utilisateur contrôle les circuits et fichiers importés. Le code de l’application, les SDK et les adaptateurs enregistrés sont de confiance. Aucune preuve ne peut déclencher le chargement d’un module distant ni fournir librement son programme de vérification.
+Users control imported circuits and files. The application code, SDKs and registered adapters are trusted. A proof cannot trigger loading a remote module or supply an arbitrary verification program.
 
-La validité d’une preuve sur des données déclarées ne certifie pas leur véracité, leur origine ou leur détenteur. Les attestations signées ajoutent une provenance vérifiable, sans certifier l’identité du porteur ni l’exactitude de la déclaration. Les connecteurs métier restent à implémenter.
+A valid proof over self-reported data cannot certify its accuracy, origin or holder. Signed attestations add verifiable provenance without certifying the holder’s identity or the accuracy of the statement. Business system connectors still need implementation.
 
-## Contrôles appliqués
+## Controls in place
 
-- Validation stricte des objets et refus des champs additionnels ; limite de taille HTTP, profondeur et nombre de blocs vérifiés avant les schémas récursifs.
-- Paramètres publics contrôlés selon leur type : date réelle, booléen 0/1, entier 32 bits. Les formats hexadécimaux/base64 sont bornés.
-- Compilation sérialisée, huit travaux distincts en attente au maximum, déduplication, cache de cinquante circuits et 64 Mio de JSON sérialisé au maximum, et copies indépendantes des résultats.
-- Hachage scrypt asynchrone avec sels aléatoires et comparaison à temps constant. Les nouveaux hashes utilisent N=32768, r=8, p=3 ; les formats antérieurs sont reconnus puis migrés à la connexion. Ce compromis mémoire/CPU fait partie des configurations de référence [OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt).
-- Cookies HttpOnly, SameSite=Strict, Secure en HTTPS, avec préfixe __Host- en HTTPS ; jetons aléatoires stockés sous forme d’empreinte, rotation à la connexion et expiration côté serveur.
-- Protection d’origine sur les mutations ; webhook Stripe exempté uniquement parce que sa signature est vérifiée sur le corps brut.
-- Autorisation serveur à chaque opération protégée et filtrage de propriétaire dans toutes les requêtes d’archives.
-- Administration par identifiants de comptes autorisés. Les clés P-256 sont parsées cryptographiquement ; clés privées et points invalides sont refusés.
-- SQL isolé dans le repository avec paramètres liés.
-- Erreurs attendues explicites ; erreurs inattendues retournées en 500 générique avec identifiant. Les journaux ne contiennent ni corps de requête, ni message d’exception susceptible d’inclure un secret. Voir les recommandations [OWASP sur les erreurs](https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html).
-- Témoin ZK effacé dans un finally après exécution, y compris en cas d’échec de génération/vérification. Le backend est détruit avant de publier un résultat. Les messages du worker ne reprennent pas les diagnostics privés du fournisseur.
-- Annulation, erreur, message invalide et dépassement de délai arrêtent le worker et règlent la promesse une seule fois.
-- Le mode démonstration exige une origine et une écoute locales ; il est interdit en production. La production exige HTTPS.
-- Stripe est relu côté serveur ; les paramètres du navigateur n’activent pas un abonnement. Les synchronisations d’un client sont sérialisées et l’expiration concerne uniquement le prix configuré.
+- Strict object validation rejects additional fields. HTTP size, depth and block count limits apply before recursive schemas.
+- Public parameters are checked by type, including valid calendar dates, 0/1 booleans and 32-bit integers. Hexadecimal and base64 representations have size limits.
+- Compilation is serialized, with at most eight distinct waiting jobs, deduplication, a cache limited to fifty circuits and 64 MiB of serialized JSON, and independent result copies.
+- Asynchronous scrypt hashing uses random salts and constant-time comparison. New hashes use `N=32768`, `r=8`, `p=3`. Login recognizes and migrates older formats. This memory/CPU trade-off is among the [OWASP reference configurations](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt).
+- Cookies use `HttpOnly` and `SameSite=Strict`, with `Secure` and the `__Host-` prefix on HTTPS. The server stores hashes of random tokens, rotates them on login and enforces expiry.
+- Origin checks protect mutations. The Stripe webhook is exempt only because its signature is verified over the raw body.
+- The server authorizes each protected operation and filters every archive query by owner.
+- Administration is restricted to approved account IDs. Cryptographic parsing of P-256 keys rejects private keys and invalid points.
+- SQL stays in the repository layer and uses bound parameters.
+- Expected errors have explicit messages. Unexpected errors return a generic 500 response with an ID. Logs exclude request bodies and exception messages that could contain secrets. See [OWASP error handling guidance](https://cheatsheetseries.owasp.org/cheatsheets/Error_Handling_Cheat_Sheet.html).
+- A `finally` block clears the ZK witness after execution, including failed generation or verification. The backend is destroyed before publishing a result. Worker messages omit private provider diagnostics.
+- Cancellation, errors, invalid messages and timeouts stop the worker and settle the promise exactly once.
+- Demo mode requires a local origin and listener. Production prohibits demo mode and requires HTTPS.
+- The server retrieves the current Stripe state. Browser parameters cannot activate a subscription. Synchronization is serialized per customer and expiry applies only to the configured price.
 
-## Exploitation
+## Operations
 
-Garder .env, data/, les exports d’utilisateurs et les journaux hors du dépôt. Utiliser un volume persistant et des sauvegardes SQLite. Configurer le proxy explicitement ; l’application ne fait pas confiance à des en-têtes X-Forwarded-For arbitraires.
+Keep `.env`, `data/`, user exports and logs outside the repository. Use persistent storage and SQLite backups. Configure the proxy explicitly. The application does not trust arbitrary `X-Forwarded-For` headers.
 
-Les limites de fréquence des requêtes et les verrous de facturation sont en mémoire et conçus pour une instance. Les quotas d’abonnement et les réservations de génération sont persistés dans SQLite avec des transactions ; ils ne dépendent pas des compteurs affichés par le navigateur. Le passage à plusieurs processus demande un stockage partagé pour les sessions, limites et verrous. La préparation Circom est isolée dans un sous-processus avec délai maximal ; la compilation Noir utilise désormais un sous-processus sans héritage des secrets, avec délai de 180 secondes et plafond de tas V8 de 512 Mio. Ce plafond ne couvre pas toute la mémoire native/WASM : les limites OS restent à configurer.
+In-memory request rate limits and billing locks target a single instance. SQLite transactions persist subscription quotas and generation reservations independently of browser counters. Multiple processes would require shared storage for sessions, limits and locks. Circom setup runs in an isolated subprocess with a timeout. Noir compilation now uses a subprocess without inherited secrets, a 180-second timeout and a 512 MiB V8 heap cap. That cap does not cover all native/WASM memory. Operating system limits still need configuration.
 
-Le JavaScript ne permet pas de garantir l’effacement physique de toutes les copies mémoire. Le calcul est local mais Noir charge des paramètres publics depuis crs.aztec.network. Circom nécessite un premier téléchargement des paramètres universels PSE par le serveur, avec empreinte épinglée. Le service web n’est pas entièrement hors ligne. Un [vérificateur portable distinct](OFFLINE.md) embarque ses paramètres et un instantané du registre pour fonctionner sans connexion. Voir [ENGINES.md](ENGINES.md) pour les frontières de confiance.
+JavaScript cannot guarantee physical erasure of every memory copy. Computation runs locally, but Noir loads public parameters from `crs.aztec.network`. Circom requires an initial server download of PSE universal parameters with a pinned digest. The web service still needs network access. A [separate portable verifier](OFFLINE.md) bundles its parameters and a registry snapshot for offline use. See [ENGINES.md](ENGINES.md) for trust boundaries.
 
-Les versions Noir/Barretenberg restent verrouillées ensemble afin de préserver les preuves historiques. Toute mise à jour doit exécuter les tests cryptographiques et de compatibilité. L’absence d’alerte npm audit ne prouve pas l’absence de vulnérabilité.
+Noir and Barretenberg versions stay pinned together to preserve historical proofs. Run cryptographic and compatibility tests for every update. A clean `npm audit` result cannot establish an absence of vulnerabilities.
 
-Restent hors périmètre : audit cryptographique indépendant, récupération de mot de passe, vérification d’e-mail, connecteurs d’attestations, preuve de possession et protection contre la copie.
+Remaining exclusions include an independent cryptographic audit, password recovery, email verification, attestation connectors, proof of possession and copy protection.
 
-## Validité et résultat public
+## Validity and public result
 
-Pour les circuits v2, une preuve cryptographiquement valide peut annoncer `result: false`. Une application qui exige une condition satisfaite doit contrôler **la validité de la preuve et le résultat vrai**, ainsi que le circuit attendu et ses paramètres publics. Un succès de vérification seul ne signifie plus que la condition est satisfaite.
+For v2 circuits, a cryptographically valid proof can report `result: false`. An application requiring a satisfied condition must check **both proof validity and a true result**, as well as the expected circuit and its public parameters. Successful verification alone no longer establishes that the condition holds.
 
-Les champs lisibles `result` et `publicData` doivent correspondre aux paramètres cryptographiques. Ils ne constituent pas une source de confiance indépendante. Leur falsification est rejetée à l'import ou à la vérification. Les preuves v1 conservent leur sémantique historique : seule une condition vraie peut être prouvée.
+Readable `result` and `publicData` fields must match cryptographic parameters. They provide no independent basis for trust. Import or verification rejects tampering. Version 1 proofs retain their historical semantics and can prove only a true condition.
 
-## Provenance signée
+## Signed provenance
 
-Les attestations clair-attestation/1 portent uniquement sur des entrées publiques. Le worker vérifie leur signature ECDSA, leur correspondance exacte avec les paramètres publics du circuit, leur période de validité et la clé du registre approuvé relu par le client. La politique de source appartient à l’empreinte du circuit ; une enveloppe signée ne peut pas être rétrogradée en preuve déclarée du même circuit. Les clés embarquées ne sont pas des autorités. Révocation et remplacement de clé retirent l’approbation à la prochaine vérification.
+`clair-attestation/1` attestations cover only public inputs. The worker checks their ECDSA signatures, exact match with public circuit parameters, validity period and key in the approved registry retrieved again by the client. The circuit fingerprint includes the source policy. A signed envelope cannot be downgraded to a self-reported proof for the same circuit. Embedded keys confer no authority. Revocation and key replacement remove approval on the next verification.
 
-Pour les entrées publiques, la signature est vérifiée hors du circuit. Pour les entrées privées, Noir impose dans le circuit SHA-256, ECDSA P-256 et la liaison à la valeur utilisée. La clé publique est figée dans la politique du circuit et son empreinte est comparée à la clé approuvée. L’enveloppe clair-proof/4 exclut la valeur, la signature et l’identifiant de l’attestation privée. Les dates d’émission et d’expiration sont publiques et liées aux paramètres prouvés ; leur validité est contrôlée à chaque vérification. Circom refuse ces entrées, y compris si un appel force un autre moteur. La signature se fait sur la page d’émission d’attestation ou dans le volet manuel de génération, sans connexion externe : la clé privée est traitée uniquement en mémoire locale, effacée du formulaire après la tentative et exclue des messages envoyés au worker et au serveur. La possession d’une attestation ne prouve pas l’identité de son porteur. Le registre dépend de l’instance de vérification et la validité temporelle de son horloge. Voir [SOURCES.md](SOURCES.md).
+For public inputs, signature verification runs outside the circuit. For private inputs, Noir enforces SHA-256, ECDSA P-256 and binding to the value used inside the circuit. The circuit policy fixes the public key and its fingerprint is compared against the approved key. The `clair-proof/4` envelope excludes the private attestation’s value, signature and ID. Issuance and expiry dates are public and bound to the proven parameters. Every verification checks their validity. Circom rejects these inputs even if a call forces a different engine. Signing takes place on the attestation issuance page or in the manual generation panel without an external connection. The private key stays in local memory, is cleared from the form after the attempt and never enters messages to the worker or server. Possession of an attestation cannot prove the holder’s identity. The registry depends on the verifying instance and time validity depends on its clock. See [SOURCES.md](SOURCES.md).
 
-## Preuves de TVA
+## VAT proofs
 
-Les factures et le masque d’engagement restent dans le navigateur. Le lot certifié remis par l’émetteur contient ces données privées et doit être distingué de la preuve publique. La preuve lie un programme Noir fixe et un engagement Poseidon2 au relevé signé par une clé du registre approuvé. La période, le nombre et l’entreprise du relevé sont liés aux paramètres publics. L’exhaustivité vis-à-vis du logiciel de facturation est une déclaration de l’autorité signataire ; la preuve ne peut détecter des pièces inconnues de ce système ni garantir qu’un relevé est la dernière révision disponible. Les dates de validité et la révocation sont contrôlées à la vérification ; hors ligne, elles dépendent du registre téléchargé. Les bornes, formats et exclusions fiscales sont décrits dans [TVA.md](TVA.md).
+Invoices and the commitment’s blinding value stay in the browser. The certified batch supplied by the issuer contains this private data. Keep it separate from the public proof. The proof binds a fixed Noir program and Poseidon2 commitment to the statement signed by a key in the approved registry. Public parameters bind the statement’s period, count and company. The signing authority attests to completeness relative to the invoicing software. The proof cannot detect documents unknown to that system or guarantee the statement is the latest revision. Verification checks validity dates and revocation. Offline checks rely on the downloaded registry. See [TVA.md](TVA.md) for bounds, formats and tax exclusions.
 
-## Import UBL
+## UBL import
 
-Les factures XML sont lues et validées localement, avec des limites avant construction du DOM, refus des DTD et entités, validation XSD sur un graphe de schémas embarqués et règles Schematron précompilées. Les données XML ne sont jamais rendues comme du HTML et ne déterminent pas les URL de chargement des ressources. Les originaux restent privés dans les lots version 2 ; leurs empreintes et les données normalisées sont liés par le relevé signé de l’autorité. Le circuit prouve les calculs normalisés, pas l’analyse du XML ou la validation d’une éventuelle signature XML. Voir [UBL.md](UBL.md).
+Local XML reading and validation apply limits before DOM construction, reject DTDs and entities, validate XSDs against a bundled schema graph and run precompiled Schematron rules. XML data never renders as HTML or determines resource URLs. Originals stay private in version 2 batches. The authority’s signed statement binds their hashes to normalized data. The circuit proves calculations on normalized data. XML parsing and validation of any XML signature fall outside the circuit. See [UBL.md](UBL.md).
 
-## Paiement dans Clair
+## Payments in Clair
 
-Les pages /abonnement/ utilisent des iframes Stripe et une CSP dédiée en production. Elles ne sont pas cross-origin isolated, conformément aux contraintes Stripe. Le reste du site conserve son isolation COOP/COEP et sa CSP sans Stripe. Les liens de paiement chargent un nouveau document ; revenir aux circuits charge à nouveau le document isolé. Le chargeur Stripe utilise son entrée pure et n’injecte aucun script à l’import.
+Pages under `/abonnement/` use Stripe iframes and a dedicated production CSP. Stripe requires these pages to run without cross-origin isolation. The rest of the site retains COOP/COEP isolation and a CSP excluding Stripe. Payment links load a new document and returning to circuits reloads the isolated document. The Stripe loader uses its pure entry point and injects no scripts on import.
 
-Les données bancaires sont transmises directement à Stripe. Les réponses sensibles de facturation sont authentifiées et non mises en cache. Une session de retour ou un résultat du SDK ne donne pas de droits : le serveur relit Stripe. Le changement d’offre utilise un récapitulatif limité à cinq minutes, lié au compte, vérifié à nouveau avant mutation et protégé par une clé d’idempotence. Une carte de remplacement doit provenir d’un SetupIntent réussi, avec le même client que l’abonnement. Les mutations restent protégées par l’origine exacte. Les règles d’essai et de prorata sont définies dans [BILLING.md](BILLING.md).
+Payment details go directly to Stripe. Sensitive billing responses require authentication and disable caching. Neither a return session nor an SDK result grants entitlements. The server retrieves the current Stripe state. Plan changes use a five-minute account-specific summary rechecked before mutation and protected by an idempotency key. A replacement card must come from a successful SetupIntent for the same customer as the subscription. Exact origin checks protect mutations. See [BILLING.md](BILLING.md) for trial and proration rules.
 
-## Audit du 02/11/2026
+## November 2, 2026 audit
 
-Voir [le rapport daté](AUDIT-SECURITE-2026-11-02.md), [la préparation NIS2](NIS2.md) et [le canevas de gestion d’incident](INCIDENTS.md). Cette revue et les tests ne délivrent pas une certification.
+See the [dated report](AUDIT-SECURITE-2026-11-02.md), [NIS2 readiness review](NIS2.md) and [incident response template](INCIDENTS.md). This review and its tests provide no certification.
 
-Le développement et la prévisualisation sont limités à une écoute et une origine locales, même avec Stripe. Vite ne sert que les dossiers navigateur nécessaires ; données, exports, clés, code serveur et base SQLite sont exclus. Les corps HTTP compressés sont refusés avant décompression ; les limites de taille et d’origine restent actives.
+Development and preview require a local listener and origin even with Stripe. Vite serves only required browser directories. Data, exports, keys, server code and the SQLite database are excluded. The server rejects compressed HTTP bodies before decompression and retains size and origin limits.
 
-Les dérivations scrypt sont limitées à deux simultanément par processus. La connexion ajoute une limite de dix échecs par compte sur quinze minutes, en complément de la limite par IP. Mon abonnement propose la révocation de toutes les sessions d’un compte. Les événements sensibles sont journalisés avec une liste de champs autorisés ; la collecte et la rétention doivent être configurées par l’exploitant.
+Each process allows two concurrent scrypt derivations. In addition to the IP limit, login permits ten failed attempts per account over fifteen minutes. **Mon abonnement** lets users revoke all sessions for their account. Sensitive event logs use an allowlist of fields. The operator must configure collection and retention.
 
-La production, la construction et le téléchargement d’un logiciel portable exigent un runtime LTS corrigé défini dans server/runtime-policy.mjs. La version recommandée figure dans .node-version (24.22.2 au moment de la revue). Node 25.4.0 sur la machine de développement n’est plus maintenu ; remplacer cette installation avant toute exploitation ou reconstruction via les commandes habituelles. Les minima de sécurité doivent être revus après chaque publication Node : cette politique n’effectue pas de mise à jour automatique.
+Production and portable software builds and downloads require a patched LTS runtime specified in `server/runtime-policy.mjs`. The recommended version appears in `.node-version` (24.22.2 at review time). Node 25.4.0 on the development machine was no longer maintained. Replace that installation before operating or rebuilding with the usual commands. Review security minimums after each Node release. This policy does not update automatically.
 
-Les dépendances sont contrôlables avec npm run audit:dependencies. La chaîne de polyfills cryptographiques génériques a été retirée ; seuls Buffer, global et process sont fournis au navigateur. Les overrides minimatch 11.0.1 et filelist 2.0.2 corrigent une dépendance transitive en conservant le traitement des chemins Windows ; le comportement des outils concernés est testé. Les moteurs ZK restent verrouillés pour préserver la compatibilité des preuves.
+Run `npm run audit:dependencies` to check dependencies. The general cryptographic polyfill chain has been removed. The browser receives only `Buffer`, `global` and `process`. The minimatch 11.0.1 and filelist 2.0.2 overrides fix a transitive dependency while preserving Windows path handling. Tests cover the affected tools. ZK engines remain pinned for proof compatibility.

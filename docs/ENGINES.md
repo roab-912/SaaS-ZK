@@ -1,72 +1,72 @@
-# Moteurs de preuve
+# Proof engines
 
-Le champ **Moteur de preuve** de l’éditeur propose trois implémentations réelles. Le choix est conservé dans la version enregistrée et repris lors de la génération, de l’archivage et de la vérification publique.
+The editor’s **Moteur de preuve** field offers three working implementations. The saved version retains the choice for generation, archiving and public verification.
 
-| Choix            | Implémentation                                           | Statut et paramètres                                                             |
-| ---------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| Noir / UltraHonk | Noir 1.0.0-beta.9, Barretenberg 0.87.0, `keccakZK: true` | Moteur historique, sélectionné par défaut ; paramètres publics Aztec.            |
-| Circom / PLONK   | Circom 2.2.3 via `circom2@0.2.23`, `snarkjs@0.7.6`       | Alternative à Noir ; cérémonie universelle PSE.                                  |
-| Circom / FFLONK  | Même compilateur Circom et SDK snarkjs                   | Expérimental, conformément au statut du fournisseur ; cérémonie universelle PSE. |
+| Option           | Implementation                                           | Status and parameters                                           |
+| ---------------- | -------------------------------------------------------- | --------------------------------------------------------------- |
+| Noir / UltraHonk | Noir 1.0.0-beta.9, Barretenberg 0.87.0, `keccakZK: true` | Original default engine with Aztec public parameters            |
+| Circom / PLONK   | Circom 2.2.3 via `circom2@0.2.23`, `snarkjs@0.7.6`       | Alternative to Noir using the PSE universal ceremony            |
+| Circom / FFLONK  | Same Circom compiler and snarkjs SDK                     | Experimental per the provider, using the PSE universal ceremony |
 
-Les trois moteurs calculent la preuve et la vérification dans un Web Worker local. Le serveur compile uniquement la règle publique. Il ne reçoit ni les valeurs privées ni le témoin. Le choix du moteur ne certifie pas la provenance des données.
+All three engines generate and verify proofs in a local Web Worker. The server compiles only the public rule. It receives neither private values nor the witness. Engine choice does not certify data provenance.
 
-## Compatibilité
+## Compatibility
 
-Le champ `engine` est optionnel dans le schéma de circuit v1, sans valeur ajoutée automatiquement aux anciens circuits. Leur empreinte reste inchangée. Un circuit ancien sans ce champ utilise toujours Noir par défaut.
+The `engine` field is optional in the v1 circuit schema. Older circuits receive no automatic value, preserving their fingerprints. A legacy circuit without this field always defaults to Noir.
 
-Lorsqu’il est présent, le moteur fait partie de l’empreinte et doit correspondre à celui de l’enveloppe. Changer de moteur crée donc une nouvelle version ; cela ne convertit pas une preuve déjà générée. Les fichiers échangés utilisent l’extension `.clair` ; leur contenu JSON et les protocoles de preuve restent inchangés.
+When present, the engine contributes to the fingerprint and must match the engine in the envelope. Changing engines creates a new version. Existing proofs keep their original engine. Exchanged files use the `.clair` extension. Their JSON content and proof protocols remain unchanged.
 
-L’enveloppe `clair-proof/1` conserve des paramètres publics hexadécimaux : contexte de 248 bits, puis valeurs publiques dans l’ordre du circuit. Pour Circom, les octets de preuve sont le JSON UTF-8 snarkjs encodé en base64. Aucun témoin, clé de vérification ou chemin de module fourni dans le fichier n’est accepté comme autorité.
+The `clair-proof/1` envelope retains hexadecimal public parameters, starting with a 248-bit context followed by public values in circuit order. For Circom, the proof bytes are base64-encoded UTF-8 snarkjs JSON. The verifier never treats a witness, verification key or module path supplied in the file as authoritative.
 
-## Paramètres publics Circom
+## Circom public parameters
 
-La première préparation télécharge **75 590 802 octets, environ 76 Mo**, puis conserve le fichier dans `data/zk-parameters/ppot0080-16.ptau`. Ce téléchargement est effectué par le serveur, pas avec des données utilisateur. Internet est nécessaire au premier usage ; les usages suivants réemploient ce fichier.
+Initial setup downloads **75,590,802 bytes, about 76 MB**, and caches the file at `data/zk-parameters/ppot0080-16.ptau`. The server downloads it without user data. The first use requires internet access. Subsequent runs reuse the file.
 
-Source : fichier de degré 16 de la [cérémonie officielle Perpetual Powers of Tau, contribution 0080](https://github.com/privacy-ethereum/perpetualpowersoftau#prepared-phase-2-files), disponible sur [le stockage PSE](https://pse-trusted-setup-ppot.s3.eu-central-1.amazonaws.com/pot28_0080/ppot_0080_16.ptau).
+The degree-16 file from the [official Perpetual Powers of Tau ceremony, contribution 0080](https://github.com/privacy-ethereum/perpetualpowersoftau#prepared-phase-2-files) is available from [PSE storage](https://pse-trusted-setup-ppot.s3.eu-central-1.amazonaws.com/pot28_0080/ppot_0080_16.ptau).
 
-L’empreinte BLAKE2b-512 suivante a été calculée sur le téléchargement HTTPS depuis cette source officielle, puis verrouillée dans `zk/circom/parameters.mjs` :
+The following BLAKE2b-512 digest was computed from the HTTPS download at this official source and pinned in `zk/circom/parameters.mjs`.
 
 ```text
 9532c6c04a21335577713724b6d46c266a93aa621b78882b8b64b26f3080a8f0d974aded00c4d781adbdf493a45c51db455108f7aeedb49971569d57a56971c3
 ```
 
-Ce contrôle garantit l’identité du fichier par rapport à cette référence. Il ne constitue pas une validation indépendante complète de la cérémonie. La relecture exhaustive du transcript n’a pas été menée à terme : le beacon utilise 2^31 itérations de hachage et son recalcul est coûteux. La confiance initiale repose sur la distribution officielle PSE et les hypothèses de sa cérémonie.
+This check establishes file identity against that reference. Independent validation of the entire ceremony remains incomplete. Full transcript replay was left unfinished because recomputing the beacon requires 2^31 hash iterations. Initial trust rests on the official PSE distribution and the ceremony’s assumptions.
 
-La taille du téléchargement est bornée à 90 Mio, son délai à deux minutes, et son empreinte est contrôlée avant utilisation. Un fichier corrompu est refusé. Le cache disque ne contient que des paramètres publics, et reste ignoré par Git.
+The download has a 90 MiB size limit and a two-minute timeout. A hash check before use rejects corrupt files. The disk cache contains only public parameters and Git ignores it.
 
-## Compilation, limites et reproductibilité
+## Compilation, limits and reproducibility
 
-La compilation Circom et la préparation des clés s’exécutent dans un sous-processus avec délai maximal de trois minutes. Le compilateur WASM a son propre délai d’une minute. Les répertoires temporaires sont supprimés après succès ou erreur. Le cache du service est limité à cinquante résultats et 64 Mio de JSON sérialisé ; les gros résultats ne sont pas conservés.
+Circom compilation and key preparation run in a subprocess with a three-minute timeout. The WASM compiler has its own one-minute timeout. Temporary directories are removed on success or error. The service cache holds up to fifty results and 64 MiB of serialized JSON. Oversized results are skipped.
 
-Le traducteur Circom contraint dans le circuit les booléens, entiers non signés sur 32 bits, débordements, divisions et dates réelles entre 1900 et 2199. Les calculs d’une branche logique doivent être valides même si une autre branche d’un OU suffit à satisfaire la règle.
+The Circom translator constrains booleans, unsigned 32-bit integers, overflow, division and valid calendar dates from 1900 through 2199 inside the circuit. Calculations in every logical branch must be valid even when another branch of an OR already satisfies the rule.
 
-Les limites générales de l’éditeur restent applicables. Les paramètres de degré 16 introduisent aussi une limite de capacité propre au protocole, particulièrement pour FFLONK, qui utilise davantage de points. Une règle trop volumineuse est refusée explicitement ; réduire sa complexité ou choisir Noir. Aucun repli silencieux vers un autre moteur n’est effectué.
+General editor limits still apply. Degree-16 parameters also impose a protocol-specific capacity limit, particularly for FFLONK, which uses more points. When Clair explicitly rejects an oversized rule, simplify it or choose Noir. The engine never switches silently.
 
-PLONK et FFLONK utilisent une cérémonie universelle et n’exigent pas de nouvelle contribution secrète par circuit. Les clés sont reconstruites à partir du circuit public, du compilateur versionné et des paramètres épinglés. Les tests vérifient qu’une deuxième compilation produit la même clé et accepte les preuves existantes. Toute modification de la clé pour un même circuit nécessite un nouvel identifiant de moteur. Le support de circuits v2 conserve les identifiants existants car la traduction v1 reste inchangée et la version du circuit fait partie de son empreinte.
+PLONK and FFLONK use a universal ceremony and require no new secret contribution per circuit. Keys are reconstructed from the public circuit, versioned compiler and pinned parameters. Tests check that recompilation produces the same key and accepts existing proofs. Any key change for the same circuit requires a new engine ID. Support for v2 circuits retains existing IDs because v1 translation is unchanged and the fingerprint includes the circuit version.
 
-## Étendre le catalogue
+## Extend the catalog
 
-1. Ajouter un descripteur versionné dans `shared/engines.mjs`. Le schéma du domaine et le sélecteur utilisent ce catalogue.
-2. Enregistrer le compilateur dans `server/compiler.mjs` et l’adaptateur local dans `src/zk.worker.js`.
-3. Respecter le contrat décrit dans [ARCHITECTURE.md](ARCHITECTURE.md), ou introduire une enveloppe versionnée si les paramètres publics ont une autre sémantique.
-4. Ajouter les tests du module, les cas cryptographiques négatifs et le parcours Playwright. Préserver les anciens identifiants pour les preuves déjà émises.
+1. Add a versioned descriptor to `shared/engines.mjs`. Both the domain schema and the selector use this catalog.
+2. Register the compiler in `server/compiler.mjs` and the local adapter in `src/zk.worker.js`.
+3. Follow the contract in [ARCHITECTURE.md](ARCHITECTURE.md) or introduce a versioned envelope if public parameters have different semantics.
+4. Add module tests, negative cryptographic cases and the Playwright workflow. Preserve previous IDs for issued proofs.
 
-La documentation [snarkjs](https://github.com/iden3/snarkjs#readme) décrit les protocoles, leur usage navigateur et le statut expérimental de FFLONK. Les dépendances Circom et snarkjs sont distribuées sous GPL-3.0 ; leurs licences restent applicables à leur distribution.
+The [snarkjs documentation](https://github.com/iden3/snarkjs#readme) describes the protocols, browser usage and experimental status of FFLONK. Circom and snarkjs ship under GPL-3.0. Their licenses apply to redistribution.
 
-## Résultats vrais et faux
+## True and false results
 
-Les nouveaux circuits de version 2 prouvent l'égalité entre le résultat de leur règle et un booléen public. Une preuve valide peut donc démontrer une condition fausse. Les circuits de version 1 continuent d'exiger une condition vraie ; leur traduction et leurs empreintes restent inchangées. Le mode se choisit dans « Résultat à prouver » et sa modification crée une nouvelle version enregistrée.
+New version 2 circuits prove that the rule result equals a public boolean. A valid proof can therefore demonstrate a false condition. Version 1 circuits still require a true condition. Their translation and fingerprints remain unchanged. Choose the mode under **Résultat à prouver**. Changing the mode creates a new saved version.
 
-L'enveloppe `clair-proof/2` contient `result` (booléen) et `publicData` (identifiant, libellé, type et valeur de chaque entrée publique). Les dates sont au format `YYYY-MM-DD`, les nombres et booléens gardent leurs types JSON. Les entrées privées n'y figurent jamais. Les champs hexadécimaux ne sont pas chiffrés : ils servent à l'encodage cryptographique.
+The `clair-proof/2` envelope contains `result` (boolean) and `publicData` (ID, label, type and value of each public input). Dates use `YYYY-MM-DD`. Numbers and booleans keep their JSON types. Private inputs never appear here. Hexadecimal fields encode cryptographic values without encrypting them.
 
-Ordre des paramètres publics : contexte de 248 bits, résultat 0/1, puis entrées publiques dans l'ordre du circuit. L'import contrôle que les champs lisibles correspondent exactement aux paramètres encodés ; la vérification cryptographique contrôle ensuite la preuve et ces paramètres. Le résultat annoncé dans un fichier ne doit être considéré comme prouvé qu'après cette vérification. L'évaluation JavaScript locale fournit des diagnostics ; les contraintes Noir et Circom imposent indépendamment le résultat et les limites de calcul.
+Public parameters appear in order of 248-bit context, 0/1 result and public inputs in circuit order. Import checks that readable fields exactly match the encoded parameters. Cryptographic verification then checks the proof and those parameters. Only after verification should the reported result be treated as proven. Local JavaScript evaluation provides diagnostics. Noir and Circom constraints independently enforce the result and computational limits.
 
-## Signatures privées
+## Private signatures
 
-Seul **Noir / UltraHonk** annonce la capacité `privateSignedInputs`. Le générateur contraint SHA-256 et ECDSA P-256 dans le circuit, avec la clé de la source figée dans sa définition publique. Les attestations privées utilisent `clair-attestation/2` et les preuves `clair-proof/4`. Les autres circuits et enveloppes conservent leurs traductions et leur compatibilité. Voir [SOURCES.md](SOURCES.md) pour le message signé et les paramètres publics supplémentaires.
+Only **Noir / UltraHonk** declares `privateSignedInputs`. The generator constrains SHA-256 and ECDSA P-256 inside the circuit with the source key fixed in its public definition. Private attestations use `clair-attestation/2` and proofs use `clair-proof/4`. Other circuits and envelopes retain their translations and compatibility. See [SOURCES.md](SOURCES.md) for the signed message and additional public parameters.
 
-Circom / PLONK et Circom / FFLONK refusent les entrées signées privées avant compilation, y compris lors d’une sélection de moteur par API ou worker. Aucun repli vers une simple vérification JavaScript n’est autorisé.
+Circom / PLONK and Circom / FFLONK reject private signed inputs before compilation, including when an API or worker selects the engine. A JavaScript-only fallback is prohibited.
 
-## Vérification hors ligne
+## Offline verification
 
-Le [vérificateur portable Windows](OFFLINE.md) reconstruit et vérifie les circuits des trois moteurs localement, avec les paramètres publics et les clés de confiance incluses au téléchargement. Il ne connaît pas les révocations ultérieures à son instantané.
+The [portable Windows verifier](OFFLINE.md) reconstructs and verifies circuits for all three engines locally using the public parameters and trusted keys included at download time. It cannot detect revocations after the snapshot.

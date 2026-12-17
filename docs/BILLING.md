@@ -1,30 +1,30 @@
-# Comptes personnels, abonnements et paiement
+# Personal accounts, subscriptions and payments
 
-## Demandes financées 2.0
+## Requester-funded checks in 2.0
 
-Une demande envoyée réserve une unité sur sa période. Le répondant garde son compte gratuit et reçoit un reçu de remise à zéro unité. La première vérification réussie dans le dossier transforme la réservation en un seul débit pour l’organisation demandeuse. Le même reçu est renvoyé en cas de répétition. Un débit d’unité est une écriture du registre interne. Il ne déclenche pas de paiement par carte à chaque fichier. Voir les [preuves de recette](recette-2.0/README.md) et les [conditions des offres annuelles de test](ABONNEMENTS-ORGANISATIONS.md).
+Sending a request reserves one credit in its period. The respondent keeps a free account and receives a submission receipt showing zero credits used. The first successful verification converts the reservation into a single debit for the requesting organization. Repeat attempts return the same receipt. Debits are internal ledger entries. They do not trigger a card payment for each file. See the [acceptance test evidence](recette-2.0/README.md) and [annual test plan terms](ABONNEMENTS-ORGANISATIONS.md).
 
-Un compte gratuit peut répondre aux demandes de contrôle financées, consulter ses archives et vérifier des preuves. La création, la génération et l’archivage dans l’espace personnel exigent un abonnement individuel actif ou un essai Stripe validé. La déconnexion efface l’espace affiché et redirige vers /connexion.
+A free account can respond to funded requests, view archives and verify proofs. Creating circuits, generating proofs and archiving in a personal workspace require an active individual subscription or a validated Stripe trial. Signing out clears the visible workspace and redirects to `/connexion`.
 
-Pour la facturation d’une personne morale, consulter le [guide des forfaits annuels](ABONNEMENTS-ORGANISATIONS.md). Le parcours ci-dessous concerne les abonnements individuels.
+For company billing, see the [annual plan guide](ABONNEMENTS-ORGANISATIONS.md). The steps below cover individual subscriptions.
 
-## Créer les deux offres dans Stripe
+## Create both plans in Stripe
 
-1. Dans le Dashboard Stripe, choisir un environnement de test / sandbox. Les produits, tarifs, clés et webhooks doivent tous appartenir au même environnement.
-2. Ouvrir **Catalogue de produits**, puis **Ajouter un produit**.
-3. Créer **Clair Essentiel** avec une tarification forfaitaire, **récurrente**, en **EUR**, facturée chaque mois. Choisir le montant à facturer après l’essai. Indiquer si le prix inclut les taxes.
-4. Faire de même pour **Clair Pro**, avec son propre montant mensuel.
-5. Copier l’identifiant du **tarif** de chaque produit : il commence par `price_`. Ne pas utiliser les identifiants `prod_`.
-6. Ne pas créer de tarif à 0 € pour l’essai et ne pas ajouter de période d’essai au produit : Clair fournit les 30 jours directement à Stripe Checkout.
-7. Aucun portail client hébergé n’est nécessaire : la souscription, le changement d’offre, la carte et le renouvellement se gèrent sur les pages Clair.
+1. Select a test environment or sandbox in the Stripe Dashboard. Products, prices, keys and webhooks must all belong to the same environment.
+2. Open **Product catalog** and select **Add product**.
+3. Create **Clair Essentiel** with a flat **recurring** price in **EUR**, billed monthly. Choose the amount to charge after the trial. Specify whether the price includes tax.
+4. Repeat for **Clair Pro** with its own monthly amount.
+5. Copy each product’s **price** ID. It starts with `price_`. Avoid product IDs beginning with `prod_`.
+6. Do not create a €0 price or add a trial period to the product. Clair passes the 30-day trial directly to Stripe Checkout.
+7. Users manage subscriptions, plan changes, cards and renewal on Clair pages. No hosted customer portal is required.
 
-Référence : [produits et tarifs Stripe](https://docs.stripe.com/products-prices/manage-prices).
+See [Stripe products and prices](https://docs.stripe.com/products-prices/manage-prices).
 
-Règles appliquées par le serveur Clair : les changements entre Essentiel et Pro sont immédiats, sans prorata. Changer d’offre pendant l’essai termine l’essai et déclenche la facturation du nouveau tarif. Aucun nouvel essai n’est accordé. Pour un abonnement déjà payé, le cycle reste inchangé et le nouveau tarif sera facturé à la prochaine échéance.
+Clair switches between Essentiel and Pro immediately without proration. Switching during a trial ends it and triggers billing at the new price. Users do not receive another trial. For a paid subscription, the billing cycle stays the same and the new price takes effect on the next invoice.
 
-## Remplir .env
+## Configure .env
 
-Remplacer les valeurs fictives ci-dessous par celles du même environnement Stripe de test :
+Replace the placeholders with values from the same Stripe test environment.
 
 ```dotenv
 PORT=3000
@@ -39,88 +39,88 @@ STRIPE_WEBHOOK_SECRET=whsec_REMPLACER
 ALLOW_LIVE_PAYMENTS=false
 ```
 
-La clé secrète de test se trouve dans les clés API de Stripe. La renseigner directement dans .env, sans la publier dans le dépôt ni la transmettre dans la conversation. Ajouter également la clé publique pk_test correspondante dans STRIPE_PUBLISHABLE_KEY. Cette clé est destinée au navigateur et sert à initialiser le formulaire Stripe Elements. Les clés doivent être du même environnement et du même compte. Une clé publique absente laisse le serveur démarrer mais bloque le formulaire avec un message explicite. Relancer le serveur après modification de .env.
+Find the test secret key under Stripe API keys. Enter it directly in `.env`. Never publish it in the repository or share it in a conversation. Set `STRIPE_PUBLISHABLE_KEY` to the matching `pk_test` key. The browser uses this public key to initialize Stripe Elements. Both keys must belong to the same environment and account. Without a public key the server starts, but the form displays an error and stays unavailable. Restart the server after editing `.env`.
 
-L’ancienne variable STRIPE_PRICE_ID reste acceptée pour Essentiel si STRIPE_PRICE_ESSENTIAL est vide. Aucun prix fictif n’est inscrit dans l’application : le serveur lit les deux tarifs avec l’API Stripe et met le résultat en cache pendant 60 secondes. Un tarif absent, archivé ou incompatible rend l’offre indisponible. Les modèles pris en charge sont les prix récurrents forfaitaires par unité, sans facturation à l’usage.
+If `STRIPE_PRICE_ESSENTIAL` is empty, the legacy `STRIPE_PRICE_ID` still works for Essentiel. The server reads both prices from the Stripe API and caches them for 60 seconds. Clair has no hardcoded fallback prices. Missing, archived or incompatible prices make the plan unavailable. Clair supports fixed recurring per-unit prices and excludes metered billing.
 
-## Recevoir les événements en local
+## Receive events locally
 
-Installer [Stripe CLI](https://docs.stripe.com/cli), puis, dans un terminal :
+Install the [Stripe CLI](https://docs.stripe.com/cli) and run the following in a terminal.
 
 ```powershell
 stripe login
 stripe listen --forward-to http://localhost:3000/api/billing/webhook
 ```
 
-Garder ce terminal ouvert. Copier le secret `whsec_...` annoncé par `stripe listen` dans STRIPE_WEBHOOK_SECRET. Ce secret est celui de la session CLI ; il n’est pas nécessairement identique à celui d’un endpoint créé dans le Dashboard.
+Keep this terminal open. Copy the `whsec_...` secret printed by `stripe listen` into `STRIPE_WEBHOOK_SECRET`. This secret belongs to the CLI session and may differ from one created for a Dashboard endpoint.
 
-Relancer ensuite Clair avec demarrer.cmd, puis recharger la page. En local, Stripe ne peut pas joindre directement localhost sans ce relais.
+Restart Clair with `demarrer.cmd` and reload the page. Stripe needs the local listener to reach localhost.
 
-Pour un serveur HTTPS public, créer un endpoint webhook dans Stripe vers `https://votre-domaine/api/billing/webhook` et utiliser son secret. Événements traités : checkout.session.completed, customer.subscription.created, customer.subscription.updated, customer.subscription.deleted, invoice.paid, invoice.payment_failed.
+For a public HTTPS server, create a Stripe webhook endpoint at `https://votre-domaine/api/billing/webhook` (replace the hostname with your domain) and use its secret. Clair handles `checkout.session.completed`, `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`, `invoice.paid` and `invoice.payment_failed`.
 
-## Essai unique, avec moyen de paiement
+## One trial with a payment method
 
-Les deux offres proposent **30 jours d’essai**, mais **un seul essai au total par compte Clair**. Il commence après validation de Checkout, et non lors de l’inscription. Checkout impose l’enregistrement d’un moyen de paiement, même si le montant initial est nul.
+Both plans offer a **30-day trial**, with **one trial in total per Clair account**. The trial starts when Checkout succeeds. Registration alone does not start it. Checkout requires a payment method even when the initial amount is zero.
 
-Le serveur relit Stripe après un webhook signé ou une synchronisation : une simple URL de retour ne donne aucun droit. Un essai Stripe sans moyen de paiement reconnu ne donne pas d’accès. La fin de l’essai dépend de trial_end, et non d’une date plus tardive d’un autre article.
+After a signed webhook or synchronization, the server retrieves the current Stripe state. A return URL alone grants no entitlements. A Stripe trial without a recognized payment method grants no access. The trial ends at `trial_end` even if another item has a later date.
 
-Le premier essai observé est mémorisé dans SQLite et l’historique des abonnements Stripe est relu. Une annulation, un changement d’offre ou une réinscription d’abonnement sur le même compte ne réinitialise pas ce droit. Un ancien Checkout ouvert proposant un essai désormais consommé est expiré avant de préparer le nouveau paiement.
+SQLite records the first observed trial and Clair checks the Stripe subscription history again. Cancelling, changing plans or resubscribing on the same account never resets eligibility. Before creating a new payment, Clair expires any older open Checkout session that still offers a used trial.
 
-À l’issue des 30 jours, Stripe facture automatiquement le tarif choisi, sauf annulation. Sans moyen de paiement à l’échéance, l’abonnement d’essai est annulé par Stripe. En cas d’expiration, de pause ou d’impayé, Clair bloque les nouvelles créations et générations ; les archives et la vérification restent accessibles. La page Clair de gestion permet de mettre à jour la carte et de confirmer un paiement en attente.
+After 30 days, Stripe automatically charges the selected price unless the user cancels. If there is no payment method at the deadline, Stripe cancels the trial subscription. If a subscription expires, pauses or goes unpaid, Clair blocks new circuits and proof generation. Archives and verification remain available. Users can update their card and confirm a pending payment on Clair’s management page.
 
-Les anciens essais locaux ne donnent plus de droits. Leur colonne historique est conservée par la migration, mais n’est plus consultée pour accorder l’accès. L’ancienne route /api/billing/demo a été supprimée.
+Legacy local trials no longer grant access. The migration retains the historical column, but access checks ignore it. The old `/api/billing/demo` route has been removed.
 
-Référence : [essais dans Stripe Checkout](https://docs.stripe.com/payments/checkout/free-trials).
+See [trials in Stripe Checkout](https://docs.stripe.com/payments/checkout/free-trials).
 
-## Tester
+## Test the flow
 
-1. Créer un compte Clair : il doit rester inactif et refuser la création d’un circuit.
-2. Cliquer sur son initiale en haut à droite et ouvrir **Mon abonnement**. Vérifier les montants et périodicités configurés dans Stripe.
-3. Choisir une offre et terminer Checkout avec la carte de test **4242 4242 4242 4242**, une date future et un CVC à trois chiffres.
-4. Vérifier la réception du webhook dans le terminal et l’activation de l’essai. Le bouton Actualiser le statut permet aussi de relire Stripe.
-5. Dans Gérer mon abonnement, changer d’offre : lire le montant avant de confirmer. Pendant l’essai, ce changement termine immédiatement l’essai. Confirmer le paiement si la banque le demande. Vérifier ensuite la mise à jour des quotas. Annuler puis réactiver le renouvellement et tester la mise à jour de carte. Après une annulation effective, aucun second essai ne doit être accordé.
-6. Pour simuler la fin d’un essai, utiliser les fonctions de test Stripe ou terminer l’essai de cet abonnement de test depuis Stripe, puis vérifier les événements. Ne pas modifier les dates de la base Clair pour tester la facturation réelle.
+1. Create a Clair account. The subscription should remain inactive and circuit creation should be blocked.
+2. Click your initial at the top right and open **Mon abonnement**. Check prices and billing intervals against Stripe.
+3. Choose a plan and complete Checkout with test card **4242 4242 4242 4242**, a future expiry date and a three-digit CVC.
+4. Check the terminal for the webhook and confirm that the trial is active. **Actualiser le statut** also refreshes the Stripe state.
+5. In **Gérer mon abonnement**, change plans. Review the amount before confirming. During a trial, the change ends the trial immediately. Confirm payment if the bank requires it. Check the updated quotas. Cancel and resume renewal, then test changing the card. Once cancellation takes effect, a second trial must remain unavailable.
+6. To simulate trial expiry, use Stripe test tools or end this test subscription’s trial in Stripe. Check the events. Leave the dates in the Clair database unchanged when testing actual billing behavior.
 
-Aucune transaction de production n’est requise. Utiliser exclusivement les clés et cartes de test : [documentation Stripe sur les tests](https://docs.stripe.com/testing).
+Production transactions are unnecessary. Use only test keys and cards as described in [Stripe’s testing guide](https://docs.stripe.com/testing).
 
-## Pages de paiement intégrées
+## Embedded payment pages
 
-Les liens restent sur la même origine Clair :
+All links stay on the same Clair origin.
 
-- /abonnement/paiement?offre=essential ou pro : souscription, essai et formulaire sécurisé.
-- /abonnement/gestion : état de l’abonnement, carte masquée, changement d’offre avec récapitulatif, annulation ou réactivation du renouvellement.
-- /abonnement/moyen-de-paiement : remplacement de la carte via une session Checkout de type setup.
-- /abonnement/retour : retour des authentifications bancaires qui en ont besoin, puis relecture du statut serveur.
+- `/abonnement/paiement?offre=essential` or `pro` handles subscriptions, trials and the secure form.
+- `/abonnement/gestion` shows subscription status, masked card details and a plan change summary. Users can cancel or resume renewal here.
+- `/abonnement/moyen-de-paiement` replaces the card via a Checkout setup session.
+- `/abonnement/retour` handles returns from bank authentication when required, then refreshes server status.
 
-Le SDK serveur Stripe 18 / API Basil utilise Checkout en mode ui_mode=custom, intégré avec CheckoutElementsProvider. Il n’émet plus de lien Checkout hébergé ni de session Customer Portal. La saisie bancaire se fait dans des iframes Stripe ; Clair ne reçoit ni numéro de carte ni CVC. Une authentification bancaire peut ouvrir une fenêtre ou un écran de la banque.
+Stripe server SDK 18 with the Basil API uses Checkout in `ui_mode=custom` with `CheckoutElementsProvider`. It no longer issues hosted Checkout links or Customer Portal sessions. Users enter payment details in Stripe iframes. Clair never receives card numbers or CVCs. Bank authentication may open a bank window or screen.
 
-Le navigateur affiche le montant réel à régler issu de Checkout et le tarif récurrent. Pour un changement d’offre, le serveur prépare une prévisualisation Stripe sans prorata, valable cinq minutes et liée au compte. La confirmation vérifie à nouveau les montants, le tarif et l’abonnement ; un changement de prix impose un nouveau récapitulatif. Changer d’offre pendant l’essai transmet trial_end=now. Si une facture exige un paiement, ses droits restent bloqués tant que Stripe ne la confirme pas. Les réductions d’offre conservent les archives.
+The browser shows the actual amount due from Checkout and the recurring price. For plan changes, the server prepares an account-specific Stripe preview without proration, valid for five minutes. Confirmation rechecks the amounts, price and subscription. A price change requires a new summary. Switching during a trial sends `trial_end=now`. Entitlements tied to an invoice requiring payment remain blocked until Stripe confirms it. Downgrades preserve archives.
 
-Le paiement et les modifications sont idempotents et sérialisés par compte. La session Checkout enregistrée est réutilisée uniquement si elle correspond au compte, au tarif et au droit d’essai courants. Le serveur vérifie la propriété du client, de l’abonnement, de la session et du moyen de paiement avant toute mise à jour. Les secrets de session/confirmation ne sont transmis qu’au compte authentifié, avec Cache-Control: no-store.
+Payments and changes are idempotent and serialized per account. Clair reuses a stored Checkout session only if it matches the current account, price and trial eligibility. The server verifies ownership of the customer, subscription, session and payment method before any update. Only the authenticated account receives session and confirmation secrets, with `Cache-Control: no-store`.
 
-Stripe ne fonctionne pas dans un document cross-origin isolated. Les pages /abonnement/ utilisent donc COOP same-origin-allow-popups sans COEP, et une CSP autorisant les seuls domaines Stripe nécessaires. L’espace ZK conserve COOP same-origin et COEP require-corp, sans scripts Stripe autorisés en production. Les passages entre ces documents se font par navigation complète sur la même origine. Stripe.js n’est chargé qu’à l’ouverture effective d’un formulaire de paiement. Ce découpage conserve les workers ZK et évite de charger Stripe dans une page qui contient des témoins privés.
+Stripe cannot run in a cross-origin isolated document. Pages under `/abonnement/` therefore use COOP `same-origin-allow-popups` without COEP and a CSP allowing only the required Stripe domains. The ZK workspace keeps COOP `same-origin` and COEP `require-corp` and disallows Stripe scripts in production. Moving between these documents triggers full navigation on the same origin. Stripe.js loads only when a payment form opens. This arrangement preserves ZK workers and keeps Stripe off pages containing private witnesses.
 
-Références : [Checkout intégré](https://docs.stripe.com/payments/accept-a-payment?payment-ui=checkout&ui=embedded-page), [sécurité et isolation Stripe](https://docs.stripe.com/security/guide), [domaines de moyens de paiement](https://docs.stripe.com/payments/payment-methods/pmd-registration).
+See [embedded Checkout](https://docs.stripe.com/payments/accept-a-payment?payment-ui=checkout&ui=embedded-page), [Stripe security and isolation](https://docs.stripe.com/security/guide) and [payment method domains](https://docs.stripe.com/payments/payment-methods/pmd-registration).
 
-## Apple Pay et Google Pay
+## Apple Pay and Google Pay
 
-Le formulaire de carte est intégré dans Clair avec Stripe Payment Element. Express Checkout Element propose Apple Pay et Google Pay lorsqu’ils sont disponibles. Activer les moyens de paiement souhaités et enregistrer le domaine HTTPS dans les paramètres Stripe des domaines de moyens de paiement, en test puis en production. Leur visibilité dépend du navigateur, de l’appareil, du portefeuille configuré et des règles Stripe ; elle n’est pas garantie sur localhost ni dans un navigateur automatisé.
+Clair embeds card entry using Stripe Payment Element. Express Checkout Element offers Apple Pay and Google Pay when available. Enable the desired payment methods and register the HTTPS domain in Stripe’s payment method domain settings, first in test mode and then in production. Availability depends on the browser, device, configured wallet and Stripe rules. The buttons may be absent on localhost or in automated browsers.
 
-Références : [Stripe Checkout](https://stripe.com/payments/checkout), [Apple Pay](https://docs.stripe.com/apple-pay), [Google Pay](https://docs.stripe.com/google-pay).
+See [Stripe Checkout](https://stripe.com/payments/checkout), [Apple Pay](https://docs.stripe.com/apple-pay) and [Google Pay](https://docs.stripe.com/google-pay).
 
-## Limites et administration
+## Limits and administration
 
-| Offre     | Circuits conservés | Preuves archivées | Générations terminées par mois |
-| --------- | -----------------: | ----------------: | -----------------------------: |
-| Essentiel |                 10 |               100 |                            100 |
-| Pro       |                100 |             1 000 |                          1 000 |
+| Plan      | Saved circuits | Archived proofs | Completed generations per month |
+| --------- | -------------: | --------------: | ------------------------------: |
+| Essentiel |             10 |             100 |                             100 |
+| Pro       |            100 |           1,000 |                           1,000 |
 
-Le catalogue central est server/plans.mjs. Chaque version distincte d’un circuit occupe une place. Les générations suivent le mois civil UTC, indépendamment du cycle de paiement : une réservation de dix minutes est confirmée quand le calcul local réussit. Les échecs libèrent la réservation ; une perte de connexion peut la conserver jusqu’à son expiration. Supprimer une archive libère une place sans rembourser une génération terminée. Une réduction d’offre conserve les anciennes archives mais bloque les ajouts au-delà du plafond.
+The central catalog is `server/plans.mjs`. Each distinct circuit version uses a slot. Generations follow the UTC calendar month independently of the billing cycle. Successful local computation confirms a ten-minute reservation. Failures release it, although a lost connection may leave it in place until expiry. Deleting an archive frees a slot without refunding a completed generation. Downgrades keep existing archives but block additions beyond the limit.
 
-Ces limites gouvernent le parcours SaaS. Un logiciel ZK local indépendant ne peut pas être bloqué par un compteur serveur ; les confirmations de génération ne transmettent pas les données privées.
+These limits govern the SaaS workflow. A server counter cannot block independent local ZK software. Generation confirmations send no private data.
 
-Pour devenir administrateur, copier l’identifiant du compte dans Mon abonnement, l’ajouter à ADMIN_USER_IDS puis relancer le serveur. Le tableau de bord contient des agrégats d’utilisateurs, abonnements actifs et essais validés, circuits et preuves ; il ne constitue pas un relevé de revenus encaissés.
+To become an administrator, copy the account ID from **Mon abonnement**, add it to `ADMIN_USER_IDS` and restart the server. The dashboard aggregates users, active subscriptions, validated trials, circuits and proofs. These figures do not represent collected revenue.
 
 ## Production
 
-La production exige HTTPS, BILLING_MODE=stripe et des secrets / tarifs / webhooks de production cohérents. ALLOW_LIVE_PAYMENTS=true est un consentement explicite aux paiements réels ; le laisser false pendant tous ces tests. Utiliser un volume SQLite persistant et des sauvegardes. La récupération de mot de passe et la vérification d’adresse e-mail restent à intégrer avant une ouverture commerciale qui en aurait besoin.
+Production requires HTTPS, `BILLING_MODE=stripe` and matching production secrets, prices and webhooks. `ALLOW_LIVE_PAYMENTS=true` explicitly enables real payments. Leave it `false` throughout testing. Use persistent SQLite storage and backups. Password recovery and email verification still need to be integrated before a commercial launch that requires them.

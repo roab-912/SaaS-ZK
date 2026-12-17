@@ -1,57 +1,57 @@
-# Abonnement annuel d’une organisation · 1.8.0
+# Annual organization subscriptions · 1.8.0
 
-## Parcours administrateur
+## Administrator workflow
 
-1. Dans **Espaces organisation**, sélectionner la bonne entreprise puis ouvrir **Forfait annuel et factures**. L’accès financier est réservé aux administrateurs de cette organisation. Un gestionnaire voit les soldes et les demandes.
-2. Enregistrer des coordonnées fictives de facturation. La raison sociale, l’adresse, le contact financier et le numéro de TVA intracommunautaire éventuel sont attachés au client Stripe de la personne morale. La correction d’un identifiant fiscal déjà enregistré passe par le support.
-3. Choisir un palier. Relire le nombre de partenaires actifs, les contrôles par an, les modules, le montant annuel, la devise, les taxes, la somme à régler et le renouvellement. Le récapitulatif expire après cinq minutes. Toute variation détectée lors de la confirmation exige une nouvelle lecture.
-4. Confirmer pour ouvrir la page de paiement hébergée par Stripe **en mode test**. Après retour, Clair sélectionne l’organisation concernée et relit son abonnement. Si la confirmation tarde, utiliser **Actualiser le statut** ou reprendre la session en cours. Aucun droit ne dépend du seul lien de retour.
-5. Le même volet affiche les douze dernières factures et permet de suspendre le renouvellement à l’échéance ou de le réactiver. Un changement de palier nécessite un nouvel accord sur le prorata. Une hausse en attente de règlement ne débloque aucune unité supplémentaire.
+1. In **Espaces organisation**, select the correct company and open **Forfait annuel et factures**. Only administrators of that organization have access to billing. Managers can see balances and requests.
+2. Save fictional billing details. Stripe stores the legal name, address, billing contact and optional EU VAT number on the customer record for the legal entity. Contact support to correct an existing tax ID.
+3. Choose a tier. Review the active partner limit, annual checks, modules, annual price, currency, taxes, total due and renewal terms. The summary expires after five minutes. Any change detected at confirmation requires another review.
+4. Confirm to open the Stripe-hosted payment page **in test mode**. When you return, Clair selects the relevant organization and retrieves its subscription again. If confirmation takes time, click **Actualiser le statut** or resume the current session. The return link alone never grants access.
+5. The same panel shows the last twelve invoices and lets you stop renewal at the end of the term or resume it. A tier change requires fresh consent to the prorated amount. A pending upgrade grants no additional credits until payment.
 
-## Configuration de test
+## Test configuration
 
-La valeur par défaut de `STRIPE_ORGANIZATION_PLANS` est `[]`. Le parcours sur devis et les comptes gratuits restent disponibles. Les forfaits organisation exigent `BILLING_MODE=stripe`, la configuration Stripe de test de [Clair](BILLING.md) et un tarif annuel distinct par palier. Les clés réelles sont refusées pour ces forfaits, même si les paiements individuels sont explicitement autorisés en production.
+`STRIPE_ORGANIZATION_PLANS` defaults to `[]`. Quotes and free accounts remain available. Organization plans require `BILLING_MODE=stripe`, [Clair’s Stripe test configuration](BILLING.md) and a distinct annual price for each tier. These plans reject live keys even when production explicitly allows individual payments.
 
-Dans le même environnement Stripe de test, préparer des prix récurrents, par unité fixe, une fois par an. Définir la variable sur une ligne JSON. Exemple pour **l’hypothèse commerciale Redevances** du pilote, à adapter après validation du devis et des taxes.
+In the same Stripe test environment, create recurring prices at a fixed amount per unit, billed once a year. Set the variable to a single line of JSON. This example uses the **proposed Royalties pilot pricing**. Adapt it after validating the quote and taxes.
 
 ```dotenv
 STRIPE_ORGANIZATION_PLANS=[{"name":"Redevances","price":"price_A_REMPLACER","taxRate":"txr_A_REMPLACER","seats":10,"units":40,"modules":["royalties"]}]
 ```
 
-| Champ | Effet |
-| --- | --- |
-| `name` et `price` | Nom affiché et identifiant Stripe de test unique. Le serveur lit le montant et la devise chez Stripe. |
-| `taxRate` | Identifiant du taux Stripe de test applicable à la ligne. Utiliser explicitement `null` pour un essai sans taux ajouté. Clair ne détermine pas le régime fiscal d’une entreprise. |
-| `seats` | Nombre d’entreprises partenaires actives distinctes sur la période. Réutiliser la même référence stable, par exemple le SIREN, pour plusieurs contacts. |
-| `units` | Contrôles vérifiés inclus par période annuelle. |
-| `modules` | Une ou deux valeurs parmi `royalties` et `vat`. |
+| Field              | Effect                                                                                                                                               |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `name` and `price` | Display name and unique Stripe test price ID. The server reads the amount and currency from Stripe.                                                  |
+| `taxRate`          | Stripe test tax rate ID for the line. Set it explicitly to `null` to test without an added rate. Clair does not determine a company’s tax treatment. |
+| `seats`            | Number of distinct active partner companies during the period. Use the same stable reference, such as a SIREN, for multiple contacts at one company. |
+| `units`            | Verified checks included per annual period.                                                                                                          |
+| `modules`          | One or both of `royalties` and `vat`.                                                                                                                |
 
-Ajouter un objet par palier. Un nouvel accord est nécessaire pour changer les limites déjà souscrites. Les 4 800 € HT annuels envisagés, la mise en service à 1 500 € HT et le pilote à 2 000 € HT restent des hypothèses commerciales. Le logiciel applique uniquement le prix récurrent et le taux configurés. La mise en service et la déduction éventuelle du pilote relèvent du devis séparé.
+Add one object per tier. Changing subscribed limits requires a new agreement. The proposed annual price of €4,800, setup fee of €1,500 and pilot fee of €2,000, all before tax, remain commercial assumptions. The software applies only the configured recurring price and tax rate. A separate quote covers setup and any credit for the pilot fee.
 
-## Droits et décompte
+## Entitlements and usage
 
-- Le premier abonnement actif avec facture payée prend le relais du pilote à sa date d’effet. Aucun retour automatique au pilote après un impayé ou une résiliation. Une demande déjà provisionnée conserve son ancienne période, son échéance et sa fenêtre de vérification.
-- Le serveur contrôle les droits à l’envoi. Une organisation abonnée peut ainsi demander la vérification d’un trimestre passé. Chaque envoi réserve une unité et une place si la référence partenaire est nouvelle. Annulation et expiration avant vérification libèrent la réservation. Seule la première vérification réussie consomme une unité.
-- Un changement en cours d’année conserve les réservations et les consommations. En cas de réduction sous la consommation existante, le disponible reste à zéro. Un renouvellement payé crée une nouvelle période. Son début est inclus et sa fin exclue, à la milliseconde près.
-- Les invités ne paient rien. Les unités, factures et identifiants Stripe du compte personnel restent indépendants. Les preuves, originaux, clés de signature, invitations, références de contrat et adresses des répondants restent hors de Stripe.
+- The first active subscription with a paid invoice takes over from the pilot on its effective date. Nonpayment or cancellation does not automatically restore the pilot. Previously funded requests retain their original period, deadline and verification window.
+- The server checks entitlements when a request is sent. A subscribed organization can therefore request a check for a past quarter. Each request reserves one credit and, for a new partner reference, one seat. Cancellation or expiry before verification releases the reservation. Only the first successful verification uses a credit.
+- Midyear changes preserve reservations and usage. If a downgrade brings the limit below existing usage, availability stays at zero. A paid renewal creates a new period. The start is inclusive and the end exclusive, to the millisecond.
+- Invitees pay nothing. Personal account credits, invoices and Stripe IDs remain separate. Clair keeps proofs, originals, signing keys, invitations, contract references and respondent email addresses out of Stripe.
 
-## Synchronisation et reprise
+## Synchronization and recovery
 
-Configurer les événements signés vers `/api/billing/webhook`. En développement local, utiliser le secret fourni par le relais de test.
+Send signed events to `/api/billing/webhook`. For local development, use the secret from the test listener.
 
 ```powershell
 stripe listen --forward-to http://localhost:3000/api/billing/webhook
 ```
 
-Clair traite les événements `checkout.session.completed`, `checkout.session.expired`, `invoice.paid`, `invoice.payment_failed` et `customer.subscription.{created,updated,deleted,pending_update_applied,pending_update_expired}`. Le serveur vérifie la signature sur le corps brut puis relit les abonnements du client. L’ordre de livraison et les doublons ne fixent jamais le solde. Un verrou SQLite par organisation sérialise les écritures. En cas de réponse interrompue, reprendre la confirmation avec la même clé d’idempotence. Au-delà de 23 heures d’incertitude, vérifier la session avec le support avant toute nouvelle tentative.
+Clair handles `checkout.session.completed`, `checkout.session.expired`, `invoice.paid`, `invoice.payment_failed` and `customer.subscription.{created,updated,deleted,pending_update_applied,pending_update_expired}`. The server verifies the signature on the raw body and retrieves the customer’s subscriptions again. Delivery order and duplicates never determine the balance. A per-organization SQLite lock serializes writes. If the response is interrupted, resume confirmation with the same idempotency key. If the outcome remains uncertain after 23 hours, check the session with support before retrying.
 
-Le schéma SQLite 7 conserve toutes les tables historiques. `organization_billing` sépare les clients et l’état de synchronisation. `organization_agreements` enregistre l’acteur, la date et les conditions acceptées. `organization_cycles` relie chaque abonnement et date de début à une seule période du registre existant. Sauvegarder la base avant migration et tester la restauration.
+SQLite schema 7 retains all historical tables. `organization_billing` keeps customer records and synchronization state separate. `organization_agreements` records who accepted the terms, when and under what conditions. `organization_cycles` maps each subscription and start date to exactly one period in the existing ledger. Back up the database before migration and test the restore.
 
-Consulter les guides Stripe sur [Checkout](https://docs.stripe.com/api/checkout/sessions/create), [prévisualisation des factures](https://docs.stripe.com/api/invoices/create_preview), [changements de palier avec paiement en attente](https://docs.stripe.com/billing/subscriptions/pending-updates) et [ordre des événements](https://docs.stripe.com/webhooks#event-ordering).
+See Stripe’s guides to [Checkout](https://docs.stripe.com/api/checkout/sessions/create), [invoice previews](https://docs.stripe.com/api/invoices/create_preview), [tier changes with pending payment](https://docs.stripe.com/billing/subscriptions/pending-updates) and [event ordering](https://docs.stripe.com/webhooks#event-ordering).
 
-## Recette
+## Acceptance testing
 
-Les tests reproductibles utilisent SQLite, des données fictives, des signatures webhook produites avec le SDK et des réponses Stripe simulées.
+The reproducible tests use SQLite, fictional data, SDK-generated webhook signatures and simulated Stripe responses.
 
 ```powershell
 npm test -- tests/server/organization-billing.test.mjs tests/src/features/billing/OrganizationBilling.test.jsx
@@ -59,4 +59,4 @@ npm run build
 npm run test:e2e:built -- tests/organizations.spec.mjs
 ```
 
-Pour la recette avec un tarif annuel Stripe de test configuré, inviter un partenaire pendant le pilote, ouvrir deux sessions administrateur puis confirmer une seule offre. Vérifier la réutilisation de la session, le retour dans le bon espace, une seule facture et une seule période. Remettre ensuite la demande initiale. Vérifier le débit sur le pilote et le solde annuel intact. Rejouer les événements puis tester un changement de palier, un règlement refusé, une réduction et un renouvellement. Contrôler que les droits personnels et ceux d’un second espace restent identiques. Un aperçu de facture sans paiement ne suffit pas à valider cette recette.
+For a test with an annual Stripe test price configured, invite a partner during the pilot, open two administrator sessions and confirm only one offer. Check that Clair reuses the session, returns to the right workspace and creates one invoice and one period. Then submit the response to the original request. Verify that the debit applies to the pilot and leaves the annual balance intact. Replay the events and test a tier change, a declined payment, a downgrade and a renewal. Check that personal entitlements and those of a second workspace stay unchanged. An invoice preview alone cannot validate the payment flow.

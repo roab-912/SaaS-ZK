@@ -1,53 +1,53 @@
-# Préparer un lot de redevances
+# Prepare a royalty batch
 
-Depuis une demande acceptée, le répondant importe ses pièces ou reprend un lot préparé, puis choisit « Calculer ma réponse ». Clair génère et vérifie la preuve localement. Le répondant relit les informations publiques et choisit « Transmettre ma réponse ». Le montant et le taux publics permettent d’estimer la base nette du produit à l’arrondi près pour tout taux positif. Le fichier privé reste sur son appareil. Le [pilote financé](PILOTE-REDEVANCES.md) décrit les reçus, la vérification et les corrections.
+After accepting a request, the respondent imports documents or loads a prepared batch and selects **Calculer ma réponse**. Clair generates and verifies the proof locally. The respondent reviews the public information and selects **Transmettre ma réponse**. For any positive rate, the public amount and rate let someone estimate the product’s net sales within rounding limits. The private file stays on the respondent’s device. The [requester-funded pilot](PILOTE-REDEVANCES.md) covers receipts, verification and corrections.
 
-## Parcours
+## Workflow
 
-1. La personne invitée accepte une demande de redevances dans **Demandes reçues** et ouvre **Répondre à la demande**.
-2. Elle exporte depuis son logiciel de facturation les factures UBL 2.1 de type 380 et les avoirs UBL 2.1 de type 381 de la période demandée.
-3. Clair vérifie les fichiers sur l’appareil, lit les lignes et leur référence vendeur, puis rapproche leur montant avec la base taxable du document.
-4. Le résumé affiche uniquement les totaux du produit demandé. Les autres produits restent inclus dans l’engagement du lot complet.
-5. Si la demande accepte une déclaration, la personne confirme l’exhaustivité et prépare un lot déclaré. Si une source est exigée, la source convenue signe le manifeste sur l’appareil avec sa clé P-256.
+1. The invitee accepts a royalty request in **Demandes reçues** and opens **Répondre à la demande**.
+2. They export UBL 2.1 type 380 invoices and UBL 2.1 type 381 credit notes for the requested period from their invoicing software.
+3. Clair checks the files on the device, reads the line items and seller’s product references, and reconciles the line amounts with the document’s taxable base.
+4. The summary shows totals only for the requested product. The commitment to the complete batch still includes other products.
+5. If the request allows self-reporting, the respondent confirms completeness and prepares a self-reported batch. If the request requires a source, the agreed source signs the manifest on the device with its P-256 key.
 
-La compilation utilise les paramètres publics de la demande, dont la référence du produit à contrôler. Les données détaillées et les clés privées restent sur le poste du répondant. L’archive privée sert à reprendre le calcul. Le fichier « preuve à transmettre au demandeur » sert à la vérification. Une signature atteste l’engagement de la source sur ce lot complet ; elle ne garantit pas à elle seule la véracité des données.
+Compilation uses the request’s public parameters, including the product reference to check. Detailed data and private keys remain on the respondent’s computer. Use the private archive to resume the calculation and the file labeled “preuve à transmettre au demandeur” for verification. A signature attests to the source’s commitment to this complete batch. It cannot guarantee the accuracy of the data on its own.
 
-## Format canonique
+## Canonical format
 
-`clair-royalty-lot/1` contient une entreprise, une période inclusive, la devise EUR et des lignes avec les champs suivants :
+`clair-royalty-lot/1` specifies a company, an inclusive period, EUR as the currency and line items with the following fields.
 
-- identifiant opaque de la pièce et numéro de ligne ;
-- type économique `sale` ou `credit` ;
-- date de facture ;
-- référence vendeur exacte du produit ;
-- montant net HT en centimes positifs ;
-- pour un avoir, identifiant opaque de la facture rattachée.
+- Opaque document ID and line number
+- Transaction type, either `sale` or `credit`
+- Invoice date
+- Seller’s exact product reference
+- Positive net amount before tax in cents
+- For a credit note, the opaque ID of the associated invoice
 
-Une vente ne porte pas de référence d’avoir. Un avoir sans référence est refusé. Si la vente référencée figure dans le même lot, son type et sa référence produit doivent correspondre. Une vente antérieure à la période peut être référencée par l’avoir.
+A sale carries no credit note reference. Clair rejects a credit note without a reference. If the referenced sale appears in the same batch, its type and product reference must match. A credit note may reference a sale preceding the period.
 
-Le format est strictement versionné. Les montants ne sont jamais corrigés automatiquement. Les remises et frais au niveau du document doivent être ventilés par ligne dans l’export avant l’import ; une devise autre que EUR ou une référence vendeur absente est signalée comme anomalie à corriger dans le logiciel source.
+The format uses strict versioning. Clair never adjusts amounts automatically. Allocate document-level discounts and charges to individual lines in the export before importing it. Clair flags currencies other than EUR and missing seller references for correction in the source software.
 
-## Mode signé
+## Signed batches
 
-Le manifeste signé engage l’identifiant d’entreprise, la période, EUR, la portée temporelle, la révision, le nombre de pièces, le nombre de lignes et un engagement Poseidon2 masqué de toutes les lignes. Les références et montants privés ne figurent pas dans le manifeste. Le lot transporte les données privées et le masque nécessaire à une vérification locale ultérieure.
+The signed manifest binds the company ID, period, EUR currency, time scope, revision, document count, line count and a blinded Poseidon2 commitment to all lines. It omits private references and amounts. The batch carries the private data and blinding value needed for later local verification.
 
-Le format prévoit le chaînage d’une correction vers le manifeste précédent. Une clôture sans pièce est admise uniquement avec une signature explicite ; une déclaration vide est refusée. Les clés privées restent sur l’appareil de la source et ne sont ni stockées dans Clair ni incluses dans le lot.
+The format supports linking a correction to the previous manifest. Closing a period with no documents requires an explicit signature. Clair rejects empty self-reported batches. Private keys stay on the source’s device. Clair never stores them or includes them in the batch.
 
-## Limites d’import
+## Import limits
 
-- 500 documents au maximum ;
-- 25 000 lignes au maximum ;
-- limites UBL conservées : 2 Mo par document et 25 Mo pour la sélection ;
-- facture et avoir d’un même fournisseur, en EUR, avec références vendeur et montants de ligne cohérents.
+- Up to 500 documents
+- Up to 25,000 lines
+- Existing UBL limits of 2 MB per document and 25 MB per selection
+- Invoices and credit notes from the same supplier, in EUR, with consistent seller references and line amounts
 
-Les erreurs désignent le fichier et la condition à corriger. Aucune valeur fiscale ou référence produit n’est envoyée dans un diagnostic serveur.
+Errors identify the file and what needs correcting. Server diagnostics contain no tax values or product references.
 
-## Preuve publique 1.5
+## Public proof in version 1.5
 
-Le circuit Noir additionne les ventes du produit demandé et déduit ses avoirs aux dates inclusives du contrat. Il applique le taux sur la période entière et arrondit une seule fois au centime, un demi-centime à l’écart de zéro. Un montant négatif représente une régularisation en faveur du licencié.
+The Noir circuit adds sales of the requested product and subtracts its credit notes within the inclusive contract dates. It applies the rate to the whole period and rounds once to the nearest cent, with half cents rounded away from zero. A negative amount represents an adjustment in the licensee’s favor.
 
-La preuve UltraHonk au format `clair-proof/royalty-1` contient le contexte de demande, la référence et le taux du contrat, le montant, la provenance, les compteurs, l’engagement masqué et l’empreinte de l’entreprise. En mode signé, le manifeste révèle aussi l’identifiant d’entreprise et la source. Une personne peut vérifier le fichier depuis Clair et le comparer à l’empreinte fournie dans l’espace du financeur. Le vérificateur consulte le registre courant pour une signature. La correspondance entre le nom du partenaire et l’identifiant de facturation doit être confirmée par le demandeur quand ils diffèrent.
+The UltraHonk proof in `clair-proof/royalty-1` format contains the request context, contract reference and rate, amount, provenance, counts, blinded commitment and company fingerprint. For signed batches, the manifest also reveals the company ID and source. Anyone can verify the file in Clair and compare it with the fingerprint from the sponsor’s workspace. For signatures, the verifier checks the current registry. If the partner’s name differs from the billing ID, the requester must confirm they refer to the same entity.
 
-Le pilote sélectionne un circuit de 10, 25 ou 50 lignes. Chaque ligne accepte jusqu’à 10¹² centimes et le montant final jusqu’à 4 294 967 295 centimes en valeur absolue. La réponse se calcule gratuitement sur le poste du répondant. L’exhaustivité des données sources repose sur la déclaration du répondant ou sur la source signataire.
+The pilot selects a circuit for 10, 25 or 50 lines. Each line supports up to 10¹² cents and the final amount can reach 4,294,967,295 cents in absolute value. The respondent’s device calculates the response for free. Completeness depends on the respondent’s declaration or the signing source.
 
-Sur le poste Windows de recette avec Node 24, le test de 50 ventes a pris 19,8 s pour compiler, générer et vérifier localement la preuve. Le processus de test a atteint 621 Mio de mémoire résidente au cours de la suite. Cette mesure inclut les autres cas exécutés dans le même processus et ne prédit pas la durée dans un navigateur.
+On the Windows acceptance test machine with Node 24, the 50-sale test took 19.8 s to compile, generate and verify the proof locally. The test process peaked at 621 MiB of resident memory during the suite. This measurement includes other cases in the same process and does not predict browser performance.

@@ -1,68 +1,68 @@
-# Démonstration TVA reproductible
+# Reproducible VAT demo
 
-Pour présenter le contrôle côté administration sur un second poste Windows hors ligne, utiliser le [parcours janvier/février et contrôle des originaux](../OFFLINE.md#démontrer-le-contrôle-tva-de-janvier-sur-deux-postes). Sa commande de préparation est `npm run demo:tva:offline`.
+To demonstrate verification by a tax authority on a second Windows computer offline, follow the [January and February walkthrough with original document inspection](../OFFLINE.md#demonstrate-the-january-vat-check-on-two-computers). Run `npm run demo:tva:offline` to prepare it.
 
-## Préparer et lancer
+## Prepare and start the demo
 
-Depuis la racine du dépôt, avec les dépendances et Chromium Playwright installés :
+With dependencies and Playwright Chromium installed, run the following from the repository root.
 
     npm run demo:tva
 
-Le script construit Clair puis effectue trois passages pour chaque volume : 10, 100 et 500 documents. Il utilise le vrai navigateur, les validateurs embarqués, la vraie signature P-256 et Noir / UltraHonk. Il vérifie chaque preuve dans un nouveau contexte sans compte. Le serveur reçoit une configuration locale explicite : il n’utilise ni les clés Stripe ni la base configurée dans le .env, et ne réalise aucun paiement.
+The script builds Clair and makes three passes at each volume of 10, 100 and 500 documents. It uses a real browser, bundled validators, real P-256 signing and Noir / UltraHonk. It verifies each proof in a fresh browser context without an account. The server uses an explicit local configuration. It ignores Stripe keys and the database configured in .env and makes no payments.
 
-Pour un essai court :
+For a short run, use this command.
 
     npm run demo:tva -- --counts=10 --runs=1
 
-Si Chromium manque : `npx playwright install chromium`. Une connexion peut être nécessaire pour les paramètres cryptographiques publics. Préparer le poste avant le rendez-vous.
+If Chromium is missing, run `npx playwright install chromium`. You may need internet access for public cryptographic parameters. Prepare the computer before the meeting.
 
-Chaque exécution crée un dossier distinct dans **data/demo-tva/** et une archive ZIP du même nom. Les fichiers générés restent exclus de Git. Le pointeur **data/demo-tva/latest.json** indique le dernier kit terminé avec succès. Une préparation interrompue ou échouée ne remplace pas ce pointeur. Le chemin du dossier est affiché, sans clés ni mots de passe dans le journal.
+Each run creates a separate folder under **data/demo-tva/** and a ZIP archive with the same name. Git ignores the generated files. **data/demo-tva/latest.json** points to the last successfully completed kit. An interrupted or failed run leaves this pointer unchanged. The log shows the folder path without keys or passwords.
 
     npm run demo:tva:serve
 
-Cette commande sert le dernier kit sur **http://localhost:3002**, avec une base fictive en mémoire. Les comptes de démonstration et leurs mots de passe figurent dans le README local du kit. L’utilisateur entreprise dispose d’un abonnement synthétique ; il n’y a aucun paiement. Un compte administrateur séparé permet de gérer la source fictive. Lancer Ctrl+C pour arrêter ; un redémarrage réinitialise cette base.
+This command serves the latest kit at **http://localhost:3002** with an in-memory demo database. The kit’s local README lists demo accounts and passwords. The business user has a simulated subscription with no payment. A separate administrator account manages the fictional source. Press Ctrl+C to stop the server. Restarting resets this database.
 
-Sous Windows, **demo-tva.cmd preparer** prépare et mesure ; **demo-tva.cmd** lance le serveur du dernier kit. Le serveur habituel sur le port 3000 et le terminal Stripe ne sont pas arrêtés. Si le port 3002 est occupé, libérer ce port sans arrêter un service inconnu.
+On Windows, **demo-tva.cmd preparer** prepares the kit and measures performance. **demo-tva.cmd** starts the latest kit’s server. The usual server on port 3000 and the Stripe terminal keep running. If port 3002 is busy, free it without stopping an unidentified service.
 
-## Les fichiers livrés
+## Kit contents
 
-- **source/** : clé publique et clé privée de démonstration, au format .clair. Cette clé privée est volontairement fournie pour reproduire l’exercice ; ce n’est pas une source réelle.
-- **lots/10, lots/100, lots/500** : XML fictifs, lot certifié privé, preuve publique, rapport PDF public, référence indépendante des totaux et captures de génération/vérification. Les fichiers du dernier passage remplacent ceux du même volume ; les mesures conservent chaque passage.
-- **erreurs/** : XML invalides ou hors période, lot incomplet, signature altérée, preuve altérée, captures et constats réellement observés.
-- **mesures.json / mesures.csv / RESULTATS.md** : mesures brutes, configuration et synthèse ; un état `failed` reste visible si une exécution ne termine pas.
-- **README.md** : connexion et scénario manuel.
+- **source/** contains demo public and private keys in .clair format. The fictional private key is deliberately included so you can repeat the exercise.
+- **lots/10, lots/100, lots/500** contain fictional XML files, a private certified batch, a public proof, a public PDF report, an independent reference for the totals and screenshots of generation and verification. The latest pass replaces the files for that volume. Measurements retain every pass.
+- **erreurs/** contains invalid or out-of-period XML, an incomplete batch, a tampered signature, a tampered proof, screenshots and recorded observations.
+- **mesures.json / mesures.csv / RESULTATS.md** contain raw measurements, configuration and a summary. An incomplete run retains a visible `failed` status.
+- **README.md** contains login instructions and the manual scenario.
 
-Le ZIP contient les clés et identifiants fictifs pour la reproductibilité. Ne jamais y ajouter de données client réelles ni approuver la clé de démonstration dans un registre de production.
+The ZIP includes fictional keys and credentials for reproducibility. Never add real client data or approve the demo key in a production registry.
 
-## Présentation au client — environ 15 minutes à adapter
+## Client presentation (allow about 15 minutes)
 
-1. Présenter le problème et les données publiques/privées avec [la fiche client](FICHE-CLIENT.md).
-2. Sur le serveur de démonstration, utiliser le compte entreprise. Choisir **TVA collectée**, puis importer **lots/10/xml**, du **01/09/2026 au 30/09/2026**.
-3. Montrer les contrôles UBL et les sous-totaux. Expliquer que la sélection manuelle ne démontre pas à elle seule l’exhaustivité.
-4. Dans la démonstration seulement, jouer l’émetteur : confirmer le relevé fictif complet, importer la clé privée fictive, signer. En situation réelle, l’émetteur signe sur son infrastructure.
-5. Continuer vers la preuve, confirmer le montant, générer et télécharger le fichier public.
-6. Ouvrir une fenêtre privée sur la même instance et vérifier la preuve sans compte. Montrer l’entreprise, la période, les totaux, le nombre de pièces et la source. Dans « Vérifier une règle précise (avancé) », comparer l’empreinte attendue du fichier REFERENCE.md du lot. Ne pas partager le lot certifié, qui contient les factures privées.
-7. Rejouer deux erreurs parmi les cas ci-dessous. Montrer les résultats mesurés pour les trois volumes plutôt que lancer tous les calculs pendant le rendez-vous.
-8. Conclure par le [cadrage de pilote](PILOTE.md) : logiciel, inventaire de référence, destinataire et critères de réussite.
+1. Use the [client brief](FICHE-CLIENT.md) to explain the problem and distinguish public from private data.
+2. On the demo server, use the business account. Select **TVA collectée** and import **lots/10/xml** for **September 1–30, 2026** (`01/09/2026` to `30/09/2026`).
+3. Show the UBL checks and subtotals. Explain why manual selection alone cannot establish completeness.
+4. For this demonstration only, act as the issuer. Confirm that the fictional statement is complete, import the fictional private key and sign. A real issuer signs on its own infrastructure.
+5. Continue to the proof, confirm the amount, generate the proof and download the public file.
+6. Open a private window on the same instance and verify the proof without an account. Show the company, period, totals, document count and source. In **Vérifier une règle précise (avancé)**, compare the expected fingerprint from the batch’s REFERENCE.md file. Keep the certified batch private because it contains the invoices.
+7. Repeat two of the error cases below. Present the recorded results for all three volumes to avoid running every calculation during the meeting.
+8. Close with the [pilot proposal](PILOTE.md). Agree on the software, reference inventory, recipient and success criteria.
 
-Les pièces et la source sont fictives, les signatures et preuves sont réelles. La source est préapprouvée uniquement dans le registre isolé de cette démonstration. Les relevés expirent après 90 jours : préparer un nouveau kit avant une démonstration ultérieure.
+The documents and source are fictional. The signatures and proofs are real. Only the demo’s isolated registry preapproves the source. Statements expire after 90 days. Prepare a new kit before a later demonstration.
 
-## Erreurs volontaires et explications
+## Deliberate errors and what they mean
 
-| Cas                             | Action à montrer                                                                              | Résultat attendu et signification                                                                          |
-| ------------------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| XML au total incohérent         | Importer erreurs/01-total-incoherent.xml                                                      | Rejet par les règles embarquées : le montant à payer ne correspond pas aux autres totaux                   |
-| Pièce hors période              | Importer erreurs/02-hors-periode.xml pour septembre                                           | Rejet du rattachement au lot, indépendamment du calcul ZK                                                  |
-| Facture retirée du lot certifié | Importer erreurs/lot-incomplet.lot-tva.clair                                                  | Rejet : le lot ne correspond plus au nombre de pièces certifié                                             |
-| Signature altérée               | Importer erreurs/signature-alteree.lot-tva.clair                                              | Rejet de provenance ; aucune preuve de ce lot ne doit être produite                                        |
-| Mauvais montant annoncé         | Charger le lot conforme, remplacer le montant par 0,01                                        | Refus de génération : le montant ne correspond pas au solde calculé                                        |
-| Preuve altérée                  | Vérifier erreurs/preuve-alteree.preuve.clair                                                  | Rejet cryptographique d’une preuve dont les octets ont été changés                                         |
-| Source révoquée                 | Depuis le compte administrateur fictif, révoquer demo-tva, puis revérifier la preuve conforme | Le calcul ZK reste valide mais la provenance n’est plus approuvée ; réapprouver la source après l’exercice |
+| Case                                     | Action to demonstrate                                                                      | Expected result and meaning                                                                                         |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| Inconsistent XML total                   | Import `erreurs/01-total-incoherent.xml`                                                   | The bundled rules reject an amount payable that conflicts with the other totals.                                    |
+| Document outside the period              | Import `erreurs/02-hors-periode.xml` for September                                         | The document cannot join the batch, independently of the ZK calculation.                                            |
+| Invoice removed from the certified batch | Import `erreurs/lot-incomplet.lot-tva.clair`                                               | The document count no longer matches the certified count.                                                           |
+| Altered signature                        | Import `erreurs/signature-alteree.lot-tva.clair`                                           | The source check fails. Clair must produce no proof for this batch.                                                 |
+| Incorrect declared amount                | Load the valid batch and enter `0,01`                                                      | Generation fails because the amount differs from the calculated balance.                                            |
+| Altered proof                            | Verify `erreurs/preuve-alteree.preuve.clair`                                               | Cryptographic verification rejects the modified proof bytes.                                                        |
+| Revoked source                           | In the fictional administrator account, revoke `demo-tva` and verify the valid proof again | The ZK calculation remains valid but the source is no longer approved. Approve the source again after the exercise. |
 
-Ces contrôles n’ont pas tous lieu dans le circuit : le XML est validé à l’import, l’autorité lie les originaux au relevé et le circuit contrôle les données normalisées, leurs engagements, dates et calculs. Cette distinction doit rester explicite pendant la présentation.
+Explain where each check runs. Import validates XML, the authority binds the originals to the statement and the circuit checks normalized data, commitments, dates and calculations.
 
-## Mesures et limites
+## Measurements and limitations
 
-Voir [les mesures réalisées le 02/11/2026](MESURES-2026-11-02.md) et le RESULTATS.md du kit. Les mesures suivent les étapes réellement affichées dans l’interface ; la génération complète inclut notamment la compilation publique et la vérification locale. Les répétitions partagent le cache du serveur, sans redémarrage à froid du poste. La mémoire maximale du navigateur/WASM n’est pas mesurée.
+See the [November 2, 2026 measurements](MESURES-2026-11-02.md) and the kit’s RESULTATS.md. Timings follow the stages displayed in the interface. End-to-end generation includes public compilation and local verification. Repetitions share the server cache without a cold restart of the computer. Peak browser/WASM memory was not measured.
 
-Un gain de temps pour une administration n’est pas déduit de ces seuls chronométrages : il faut comparer le contrôle métier habituel et le nouveau parcours dans un pilote.
+These timings alone cannot establish time savings for a tax authority. A pilot must compare the existing business check with the new workflow.

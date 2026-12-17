@@ -1,23 +1,23 @@
-# Interface et accessibilité
+# Interface and accessibility
 
-Les améliorations visent les parcours du PoC sur ordinateur et sur mobile.
+These improvements cover the prototype’s desktop and mobile workflows.
 
-- Apparence : Appareil, Clair ou Sombre dans l’en-tête. Le choix suit aussi les changements du système et des autres onglets. Seul `clair.theme` est conservé dans le stockage local ; si ce stockage est bloqué, le choix fonctionne pour la session.
-- Recherche locale : modèles, circuits enregistrés, preuves archivées et sources disponibles. La recherche ignore les accents et la casse, exige tous les mots et peut utiliser une empreinte. Aucun terme n’est envoyé au serveur ni enregistré par cette fonction.
-- Clavier : lien « Aller au contenu principal », menu mobile refermable avec Échap, focus conservé dans ce menu, retour au bouton d’ouverture. Les animations respectent la préférence de mouvement réduit.
-- Connexion : afficher ou masquer le mot de passe sans soumettre le formulaire. Le changement de parcours remet le champ à zéro.
-- Copie : empreintes complètes, clés publiques et identifiant du compte. Succès annoncé ; en cas de refus du presse-papiers, un message indique la copie manuelle. Aucun bouton de copie de clé privée n’est ajouté.
-- Actions sensibles : confirmation avant suppression d’un circuit ou d’une preuve et avant révocation ou remplacement de clé d’une source. Annuler est le choix initial au clavier. Une erreur garde la confirmation ouverte.
-- Pendant le calcul ZK, la barre suit les étapes signalées par le moteur et avance entre ces étapes avec la mention « Progression estimée ». L’import UBL affiche le nombre réel de documents vérifiés.
-- Impression : après vérification, le bouton « Imprimer le rapport public » produit le statut, le résultat, la règle, l’empreinte, les valeurs publiques et la provenance. Le fichier cryptographique brut, les attestations brutes, les champs privés et les clés privées ne sont pas sérialisés dans le rapport. Imprimer une autre page ne produit que des instructions pour ouvrir un rapport.
-- Guide : FAQ dépliable, date de révision éditoriale explicite. Les dates de consultation du registre et de vérification sont calculées lors de l’opération ; elles ne prétendent pas dater une modification des données.
+- **Appearance.** Choose **Appareil** (system), **Clair** (light) or **Sombre** (dark) in the header. The setting tracks changes in the system and other tabs. Only `clair.theme` persists in local storage. If storage is blocked, the setting works for the session.
+- **Local search.** Search templates, saved circuits, archived proofs and available sources. Search ignores accents and case, requires all words and accepts fingerprints. It neither sends terms to the server nor saves them.
+- **Keyboard.** Use **Aller au contenu principal** to skip to the main content. The mobile menu keeps focus inside it and closes with Escape, returning focus to the opening button. Animations respect reduced motion preferences.
+- **Sign-in.** Show or hide the password without submitting the form. Switching workflows clears the field.
+- **Copying.** Copy full fingerprints, public keys and the account ID. The interface announces success or explains how to copy manually if clipboard access is denied. There is no private key copy button.
+- **Sensitive actions.** Confirm before deleting a circuit or proof or revoking or replacing a source key. Cancel receives initial keyboard focus. Errors leave the confirmation open.
+- **Progress.** During ZK computation the bar follows stages reported by the engine. Between stages it advances with the label **Progression estimée** (estimated progress). UBL import displays the actual number of documents checked.
+- **Printing.** After verification, **Imprimer le rapport public** prints the status, result, rule, fingerprint, public values and provenance. The report excludes raw cryptographic files, raw attestations, private fields and private keys. Printing any other page produces only instructions for opening a report.
+- **Guide.** The expandable FAQ includes an explicit editorial revision date. Registry lookup and verification dates reflect when each operation runs. They do not indicate when the underlying data changed.
 
-Le rapport imprimé facilite la lecture ; la vérification cryptographique reste fondée sur le fichier `.clair`, le circuit attendu et le registre de confiance utilisé. Un résultat faux peut être porté par une preuve valide.
+The printed report makes the result easier to read. Cryptographic verification still depends on the `.clair` file, expected circuit and selected trust registry. A valid proof can carry a false result.
 
-Les fonctionnalités de faible priorité (UTM, contact flottant, retour en haut, en-tête fixe supplémentaire) ne sont pas ajoutées. Aucun suivi publicitaire ni nouveau service tiers n’est installé par ces améliorations. Le besoin d’un bandeau de consentement dépendra des traceurs effectivement déployés.
+Lower-priority features such as UTM tracking, a floating contact button, a back-to-top button and an additional fixed header remain out of scope. These changes add no advertising trackers or third-party services. The trackers actually deployed will determine whether a consent banner is needed.
 
-La page **Espace personnel** (`/espace-personnel`) récapitule le compte connecté, l’abonnement et les compteurs fournis par la session. Elle est accessible depuis le bloc en haut du menu, le fil d’Ariane et « Mon compte » pour les utilisateurs connectés. Les visiteurs peuvent se connecter, créer un compte ou vérifier une preuve gratuitement. Les droits restent appliqués côté serveur ; la page ne modifie pas l’abonnement.
+The **Espace personnel** page (`/espace-personnel`) summarizes the signed-in account, subscription and counters provided by the session. Signed-in users can reach it from the top of the menu, breadcrumbs or **Mon compte**. Visitors can sign in, create an account or verify a proof for free. The server enforces entitlements and the page leaves subscriptions unchanged.
 
-La FAQ dispose de sa propre page `/faq`, accessible par le bouton d’aide « ? » et depuis la page `/comprendre`. « Comprendre le zero knowledge » conserve les explications et propose un schéma interactif : données privées sur l’appareil, règle publique, calcul local, puis vérification par le destinataire. Les exemples fictifs de 24 et 16 ans illustrent un résultat vrai ou faux sans lancer de génération ni envoyer de valeurs au serveur. Les liens croisés et les deux adresses permettent l’accès direct, le rechargement et la navigation arrière.
+The FAQ has its own page at `/faq`, accessible through the **?** help button and from `/comprendre`. **Comprendre le zero knowledge** keeps the explanations and adds an interactive diagram showing private data on the device, a public rule, local computation and verification by the recipient. Fictional ages of 24 and 16 illustrate true and false results without generating proofs or sending values to the server. Cross-links and separate addresses support direct access, reloads and back navigation.
 
-La FAQ présente les questions dans des cartes dépliables avec des icônes et un état ouvert visible. Les thèmes et la recherche filtrent localement les titres et les réponses, sans requête réseau ni mémorisation. Un état vide permet de réinitialiser les filtres. La navigation par thème et les réponses restent accessibles au clavier, en clair et en sombre, sur ordinateur et mobile.
+Expandable FAQ cards use icons and a visible open state. Topics and search filter titles and answers locally without network requests or saved queries. When nothing matches, users can reset the filters. Topic navigation and answers support keyboard access in both light and dark themes on desktop and mobile.

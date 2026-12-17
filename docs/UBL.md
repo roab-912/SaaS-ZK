@@ -1,93 +1,91 @@
-# Import UBL et certification des factures
+# UBL import and invoice certification
 
-## Parcours
+## Workflow
 
-L’import UBL est disponible dans **Sources de confiance → Certifier des factures**, également accessible depuis le modèle **TVA collectée**.
+Open **Sources de confiance → Certifier des factures** to import UBL files. You can also start from the **TVA collectée** template.
 
-Depuis **Mes circuits → TVA collectée**, le parcours principal est guidé :
+From **Mes circuits → TVA collectée**, follow the guided steps.
 
-1. Cliquer sur **Importer mes factures XML**.
-2. Renseigner la période en jj/mm/aaaa et sélectionner les factures et avoirs XML de la même entreprise. Le récapitulatif indique l’entreprise, la période et le total.
-3. Choisir **Continuer vers la signature**. La personne autorisée sélectionne la source et importe son fichier de clé privée .clair. Le collage JWK reste dans une option avancée.
-4. Après confirmation de l’exhaustivité, signer le relevé. La clé privée est effacée du formulaire.
-5. Cliquer sur **Continuer vers ma preuve** : le lot signé est transmis directement en mémoire locale, sans téléchargement intermédiaire obligatoire.
-6. Confirmer le montant, générer la preuve et télécharger le fichier public à transmettre. Conserver le lot privé pour un contrôle.
+1. Click **Importer mes factures XML**.
+2. Enter the period in DD/MM/YYYY format and select XML invoices and credit notes for the same company. The summary shows the company, period and total.
+3. Choose **Continuer vers la signature**. The authorized person selects the source and imports its .clair private key file. Pasting a JWK remains an advanced option.
+4. Confirm completeness and sign the statement. The form clears the private key.
+5. Click **Continuer vers ma preuve** to pass the signed batch directly through local memory. You can skip the intermediate download.
+6. Confirm the amount, generate the proof and download the public file to share. Retain the private batch for inspection.
 
-Le chemin **J’ai déjà un lot signé** permet toujours d’importer le fichier .clair remis par une source externe. L’outil indépendant dans Sources de confiance reste disponible pour une autorité qui souhaite uniquement signer puis remettre le lot à l’entreprise.
+Use **J’ai déjà un lot signé** to import a .clair file from an external source. The standalone tool in **Sources de confiance** remains available to an authority that only wants to sign the batch and hand it to the company.
 
-Le bouton **Télécharger des exemples UBL** crée une archive ZIP de données fictives, selon la période et le nombre choisis. Décompresser cette archive avant de sélectionner les fichiers XML. Ce premier import ne lit pas directement les ZIP.
+**Télécharger des exemples UBL** generates a ZIP archive of fictional data for the selected period and count. Extract the archive before selecting the XML files. This import step cannot read ZIP files directly.
 
-L’extension .xml est utilisée pour les documents UBL natifs. Seuls les lots certifiés et les preuves utilisent l’extension .clair pour conserver le relevé signé. L’ajout de factures accepte uniquement les XML UBL ; l’import et l’export de brouillons de factures .clair ont été retirés. Aucun fichier de facture n’est envoyé au serveur.
+Native UBL documents use the .xml extension. Only certified batches and proofs use .clair to retain the signed statement. Adding invoices accepts UBL XML only. Import and export of draft .clair invoices have been removed. Invoice files never go to the server.
 
-Si la source n’a pas encore de clés, un administrateur peut les générer dans **Sources de confiance → Ajouter une autorité → Générer les clés**. Le bouton télécharge une archive ZIP contenant les clés privée et publique. La décompresser, enregistrer la source, puis importer le fichier `.cle-privee.clair` à l’étape de signature des factures. Une clé publique existante peut aussi être importée ou collée. Le tableau des autorités permet ensuite de modifier le nom, le statut et la clé publique. Voir [Sources de confiance](SOURCES.md).
+If the source has no keys yet, an administrator can generate them under **Sources de confiance → Ajouter une autorité → Générer les clés**. The button downloads a ZIP archive with the private and public keys. Extract it, register the source and import the `.cle-privee.clair` file when signing invoices. You can also import or paste an existing public key. The authorities table lets you edit the name, status and public key later. See [Trusted sources](SOURCES.md).
 
-## Périmètre pris en charge
+## Supported scope
 
-- UBL 2.1 Invoice avec le code 380 et CreditNote avec le code 381.
-- Identifiant de spécification EN16931 standard : `urn:cen.eu:en16931:2017`.
-- Peppol BIS Billing 3.0 : `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0`.
-- UTF-8, EUR, fournisseurs français ou étrangers ; son identifiant est extrait du numéro de TVA, ou de l’identifiant légal s’il n’existe pas de numéro de TVA. Tous les fichiers du lot doivent employer le même identifiant de fournisseur.
-- Catégorie S aux taux du circuit actuel : 20 %, 10 %, 5,5 %, 2,1 %. Catégories E (exonération), Z (taux zéro), AE (autoliquidation) et G (export) à taux zéro et TVA facturée nulle, avec conservation des catégories et motifs dans les XML originaux. Pour le calcul TVA, leurs bases sont regroupées dans le poste sans TVA du circuit existant.
-- Bases et taxes extraites des ventilations TVA du document, qui intègrent les réductions et charges du document. Les règles EN16931 contrôlent notamment les liens entre lignes, réductions, charges et totaux.
-- Un avoir doit référencer une seule facture d’origine. Cette facture peut appartenir à une période antérieure.
-- Les montants sont convertis exactement en centimes entiers. Le circuit continue d’exiger son arrondi par facture et par taux. Un écart, même sur un document admis par d’autres tolérances métier, est expliqué et refusé.
-- Jusqu’à 500 documents, 2 Mo par XML et 25 Mo de XML au total. Les lots .clair contenant les originaux sont limités à 40 Mo à l’import.
+- UBL 2.1 Invoice with code 380 and CreditNote with code 381.
+- Standard EN16931 specification ID `urn:cen.eu:en16931:2017`.
+- Peppol BIS Billing 3.0 specification ID `urn:cen.eu:en16931:2017#compliant#urn:fdc:peppol.eu:2017:poacc:billing:3.0`.
+- UTF-8, EUR and French or foreign suppliers. Clair derives the supplier ID from the VAT number or, if absent, the legal ID. All files in the batch must use the same supplier ID.
+- Category S at the circuit’s current rates of 20%, 10%, 5.5% and 2.1%. Categories E (exempt), Z (zero-rated), AE (reverse charge) and G (export) require a zero rate and zero VAT charged. The original XML retains categories and reasons. The circuit groups their bases in the no-VAT category for calculation.
+- Tax bases and amounts come from document VAT breakdowns, including document-level discounts and charges. EN16931 rules check relationships among line items, discounts, charges and totals.
+- A credit note must reference exactly one original invoice, which may fall in an earlier period.
+- Clair converts amounts exactly to whole cents. The circuit requires rounding per invoice and rate. Clair explains and rejects discrepancies even when other business rules would tolerate them.
+- Up to 500 documents, 2 MB per XML file and 25 MB of XML overall. Imports of .clair batches with originals have a 40 MB limit.
 
-Les autres profils, dont EXTENDED-CTC-FR et les CIUS nationales non implémentées, sont refusés explicitement. Les règles françaises supplémentaires XP Z12-012 ne sont pas validées. La validation Peppol concerne le document : elle ne valide pas le transport, l’annuaire ou l’enveloppe du réseau Peppol.
+Clair explicitly rejects other profiles, including EXTENDED-CTC-FR and unimplemented national CIUS profiles. It does not validate the additional French XP Z12-012 rules. Peppol validation covers the document only. Transport, directory and network envelope validation are out of scope.
 
-Les catégories AE et G contribuent pour zéro à la somme de TVA facturée du vendeur. Le circuit ne calcule pas la TVA que l’acquéreur pourrait devoir autoliquider, ne détermine pas l’éligibilité fiscale à ces catégories et ne choisit pas les taux légaux d’un pays. Cette qualification demeure certifiée par l’émetteur. Les catégories K et O, les taux autres que ceux du circuit (notamment 19 % et 7 %), les devises comptables de TVA distinctes, les montants négatifs et les types documentaires hors 380/381 restent exclus. Les limites et exclusions fiscales générales du circuit restent celles de [TVA.md](TVA.md), notamment le rattachement à la date de facture et l’absence de déclaration CA3.
+Categories AE and G contribute zero to the seller’s VAT charged. The circuit neither calculates VAT the buyer may owe under reverse charge nor determines tax eligibility for these categories or the statutory rates of a country. The issuer certifies that classification. Exclusions include categories K and O, unsupported rates (including 19% and 7%), separate VAT accounting currencies, negative amounts and document types other than 380/381. The general tax limits and exclusions in [TVA.md](TVA.md) still apply, including use of the invoice date and exclusion of CA3 filing.
 
-## Validation locale
+## Local validation
 
-Trois contrôles sont appliqués :
+Clair runs three checks.
 
-1. Lecture XML sécurisée et identification par les espaces de noms officiels, indépendamment des préfixes choisis dans le document.
-2. Validation contre les XSD UBL 2.1 officiels d’OASIS, avec libxml2 WebAssembly.
-3. Exécution des règles Schematron officielles EN16931 1.3.17, complétées par Peppol 3.0.21 lorsque le document déclare ce profil. Les règles sont précompilées pour SaxonJS 2.7 et s’exécutent localement. Les erreurs bloquent l’import ; les avertissements restent consultables.
+1. Parse XML securely and identify elements by their official namespaces regardless of the prefixes used in the document.
+2. Validate against the official OASIS UBL 2.1 XSDs using libxml2 WebAssembly.
+3. Run the official EN16931 1.3.17 Schematron rules and, when the document declares that profile, Peppol 3.0.21 rules. The rules are precompiled for SaxonJS 2.7 and run locally. Errors block import. Warnings remain available for review.
 
-Les XML non conformes restent rejetés, même lorsqu’ils proviennent d’un générateur tiers. Clair ne réordonne pas les balises et ne corrige ni codes, ni identifiants, ni montants à l’import. Une note de document située après DocumentCurrencyCode est notamment invalide ; le message indique sa position attendue. Une copie corrigée par l’émetteur doit repasser tous les contrôles. Les exemples anonymisés sous tests/fixtures/ubl représentent des versions corrigées, et les tests réintroduisent leurs défauts pour vérifier leur rejet.
+Clair rejects invalid XML even from third-party generators. Import preserves tag order, codes, IDs and amounts without correction. For example, a document note after `DocumentCurrencyCode` is invalid. The message shows its expected position. An issuer-corrected copy must pass all checks again. Anonymized examples under `tests/fixtures/ubl` are corrected versions. Tests reintroduce their original defects to verify rejection.
 
-Les DTD, entités déclarées, instructions de traitement et XML excessivement profonds ou complexes sont refusés avant construction du DOM. La validation XSD utilise exclusivement les schémas embarqués ; les références de schémas contenues dans une facture ne servent pas à charger des ressources. Les documents sont traités successivement et peuvent être annulés entre deux pièces.
+Before constructing the DOM, Clair rejects DTDs, declared entities, processing instructions and excessively deep or complex XML. XSD validation uses bundled schemas exclusively. Schema references in invoices never trigger resource downloads. Documents are processed sequentially and users can cancel between documents.
 
-Les ressources officielles et leurs empreintes sont enregistrées dans vendor/ubl/assets.json. Les schémas sources sont conservés dans public/ubl/xsd ; les règles sources dans vendor/ubl. Les fichiers compressés destinés au navigateur sont dans public/ubl.
+`vendor/ubl/assets.json` lists official assets and their hashes. Source schemas live in `public/ubl/xsd`, source rules in `vendor/ubl` and compressed browser files in `public/ubl`.
 
-Après installation des dépendances, ils peuvent être reconstruits sans télécharger de nouvelles règles :
+After installing dependencies, rebuild the files without downloading new rules.
 
 ```powershell
 npm run build:ubl
 npm run build
 ```
 
-Le script vérifie les empreintes des sources avant compilation. Il ne met pas à jour les normes automatiquement. Les licences et avis des composants tiers sont conservés dans public/ubl/licenses.
+The script verifies source hashes before compilation. It never updates standards automatically. Third-party licenses and notices are in `public/ubl/licenses`.
 
-Références : [OASIS UBL 2.1](https://docs.oasis-open.org/ubl/os-UBL-2.1/UBL-2.1.html), [artefacts EN16931 1.3.17](https://github.com/ConnectingEurope/eInvoicing-EN16931/releases/tag/validation-1.3.17), [Peppol BIS Billing 3.0](https://docs.peppol.eu/poacc/billing/3.0/), [formats et API françaises](https://www.impots.gouv.fr/specifications-externes-b2b).
+See [OASIS UBL 2.1](https://docs.oasis-open.org/ubl/os-UBL-2.1/UBL-2.1.html), [EN16931 1.3.17 artifacts](https://github.com/ConnectingEurope/eInvoicing-EN16931/releases/tag/validation-1.3.17), [Peppol BIS Billing 3.0](https://docs.peppol.eu/poacc/billing/3.0/) and [French formats and APIs](https://www.impots.gouv.fr/specifications-externes-b2b).
 
-## Certification et originaux
+## Certification and originals
 
-Un XML valide ne certifie pas son origine. L’adaptateur n’utilise pas une éventuelle signature XML incorporée comme preuve d’authenticité : c’est la source approuvée qui signe le relevé Clair.
+Valid XML alone cannot certify origin. The adapter does not treat an embedded XML signature as evidence of authenticity. The approved source signs the Clair statement.
 
-Les nouveaux formats sont :
+- `clair-vat-batch/2` contains normalized data, originals, a private blinding value and the signed statement.
+- `clair-vat-manifest/2` is the public statement containing the standard VAT commitment, a commitment to the original documents and the validation versions used.
 
-- `clair-vat-batch/2` : données normalisées, originaux, masque privé et relevé signé.
-- `clair-vat-manifest/2` : relevé public comprenant l’engagement TVA habituel, un engagement des documents originaux et les versions de validation utilisées.
+Creating and importing batches for new proofs requires version 2 with UBL originals. Existing proofs with version 1 statements remain verifiable. The Noir program and `clair-proof/vat-1` format remain unchanged. The envelope can carry a version 1 or 2 statement.
 
-La création et l’import de lots pour de nouvelles preuves utilisent uniquement la version 2 avec ses originaux UBL. La vérification des preuves existantes reste compatible avec les relevés version 1. Le programme Noir et le format de preuve `clair-proof/vat-1` restent inchangés : l’enveloppe peut porter un relevé version 1 ou 2.
+Each document retains its bytes in base64 and its SHA-256 digest. The internal ID derives from the supplier, original UBL number and document type. This accommodates Unicode IDs while preserving the link to the source document.
 
-Chaque document conserve ses octets en base64 et son empreinte SHA-256. Son identifiant interne est dérivé du fournisseur, du numéro UBL original et du type de pièce, afin de gérer les identifiants Unicode sans perdre la référence au document source.
+The document commitment is a SHA-256 digest over a versioned JSON array containing the private blinding value, company, period and ordered list of internal IDs, types, original numbers, file hashes and profiles. Blinding prevents easy recognition of a batch from its public commitment alone. Local filenames affect display only and leave the commitment unchanged.
 
-L’engagement des documents est un SHA-256 sur un tableau JSON versionné comprenant le masque privé, l’entreprise, la période et la liste ordonnée des identifiants internes, types, numéros originaux, empreintes des fichiers et profils. Le masque empêche de reconnaître trivialement un lot à partir de son seul engagement public. Le nom local du fichier est une information de présentation et ne modifie pas cet engagement.
+The P-256 signature on the version 2 statement binds the original document commitment to the normalized data commitment used by Noir. The circuit proves calculations on normalized data. The authority attests that these data match the originals. The circuit never parses XML.
 
-La signature P-256 du relevé version 2 lie cet engagement des originaux à l’engagement des données normalisées utilisé par Noir. Le circuit prouve les calculs sur ces données normalisées ; l’autorité atteste leur correspondance aux originaux. Le XML n’est pas analysé dans le circuit.
+The public proof file never includes XML, invoice numbers or the blinding value. The verifier checks the statement signature and proven parameters. Tax authorities may request originals and the private batch for further inspection.
 
-Les XML, numéros de facture et masque ne sont jamais ajoutés au fichier de preuve public. Le vérificateur contrôle la signature du relevé et les paramètres prouvés ; l’administration peut demander les originaux et le lot privé pour un contrôle complémentaire.
+The authority attests to completeness for the company and closed period. Selecting UBL files cannot prove that no invoices were omitted before certification. Automating this attestation still requires a platform connection and a reliable period closing process.
 
-L’exhaustivité reste une attestation de l’autorité pour l’entreprise et la période clôturée. Sélectionner des fichiers UBL ne prouve pas qu’aucune facture n’a été omise avant la certification. Une connexion à la plateforme et un processus de clôture fiable restent à intégrer pour automatiser cette attestation.
+## Third-party components
 
-## Composants tiers
-
-- libxml2-wasm 0.7.2 et libxml2 : licences MIT, avis embarqués.
-- saxes 6.0.0 : licence ISC, et xmlchars 2.2.0 : licence MIT, pour la lecture bornée avant le DOM. Avis originaux embarqués.
-- SaxonJS / xslt3 2.7 : Saxonica, redistribution du moteur navigateur sans modification selon sa licence incluse.
-- Artefacts EN16931 : EUPL 1.2, sources et avis conservés.
-- Artefacts Peppol : source officielle avec son avis CEN, version et provenance conservées.
-- Compilateur ISO Schematron Skeleton : licence MIT intégrée dans ses fichiers sources.
+- libxml2-wasm 0.7.2 and libxml2 use MIT licenses with bundled notices.
+- saxes 6.0.0 (ISC) and xmlchars 2.2.0 (MIT) provide bounded parsing before DOM construction. Original notices are included.
+- SaxonJS / xslt3 2.7 from Saxonica includes the unmodified browser engine redistributed under the bundled license.
+- EN16931 artifacts use EUPL 1.2. Sources and notices are retained.
+- Peppol artifacts come from the official source with the CEN notice, version and provenance retained.
+- The ISO Schematron Skeleton compiler includes its MIT license in the source files.

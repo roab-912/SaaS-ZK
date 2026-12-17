@@ -1,16 +1,16 @@
-# Tests et qualité
+# Testing and quality
 
-## Recette 2.0
+## Acceptance testing for 2.0
 
-Le [rapport de recette](recette-2.0/README.md) associe chaque contrôle à son test, à ses données et à ses limites. Le workflow Linux lance aussi `npm run test:release` après Vitest. Cette commande démarre un serveur local éphémère, vérifie quatre dossiers sur deux organisations puis exerce la reprise. La variante `npm run test:release -- 5` effectue vingt dossiers. Chaque série est séparée de la suivante par 61 secondes pour conserver les limites de débit normales. Exécuter cette mesure sur un poste au repos.
+The [acceptance test report](recette-2.0/README.md) maps each check to its test, data and limitations. The Linux workflow also runs `npm run test:release` after Vitest. This command starts a temporary local server, verifies four cases across two organizations and exercises recovery. The `npm run test:release -- 5` variant processes twenty cases. A 61-second gap between series keeps normal rate limits in effect. Run this measurement on an idle computer.
 
-Le test `tests/release-evidence.test.mjs` rejoue les preuves publiées au moment de leur enregistrement, dans un processus de test avec une horloge contrôlée. La relecture publique utilise toujours l’heure actuelle. Un instantané périmé ne permet plus d’approuver la source.
+`tests/release-evidence.test.mjs` replays the published proofs as of their recording time in a test process with a controlled clock. Public verification always uses the current time. An expired snapshot can no longer establish source approval.
 
-Le parcours au clavier fait partie du workflow. Après chargement de l’accueil, la première tabulation atteint « Aller au contenu principal ». L’activation de ce lien place le focus sur le contenu. Après navigation dans l’application, le titre de la nouvelle page reçoit le focus.
+The workflow includes keyboard navigation. After the home page loads, the first Tab reaches **Aller au contenu principal**. Activating the link moves focus to the main content. After in-app navigation, the new page heading receives focus.
 
-Le moteur de preuve écrit les paramètres publics dans un cache partagé sur l’hôte. En CI, Vitest attend la fin de chaque fichier de tests avant de lancer le suivant, pour éviter deux écritures simultanées au premier téléchargement.
+The proof engine writes public parameters to a shared host cache. In CI, Vitest waits for each test file to finish before starting the next to prevent concurrent writes during the first download.
 
-## Exécuter les contrôles
+## Run the checks
 
 ```powershell
 npm ci
@@ -24,97 +24,97 @@ npm run test:e2e
 npm run test:e2e:built
 ```
 
-Les deux commandes npm de test navigateur exécutent chacune deux groupes Playwright successifs. Chaque groupe démarre son serveur avec sa propre base en mémoire. L’ensemble des scénarios crée plus de vingt sessions sur la même adresse en quinze minutes, ce qui déclencherait la limite des inscriptions et connexions sur un seul serveur. Les deux groupes couvrent tous les fichiers, sans modifier la limite du produit. Pour une sélection ciblée, utiliser directement Playwright, par exemple `npx playwright test --config playwright.built.config.mjs tests/usability.spec.mjs`.
+Each npm browser test command runs two consecutive Playwright groups. Each group starts a server with its own in-memory database. Together the scenarios create more than twenty sessions from the same address in fifteen minutes, which would trigger the registration and login limit on a single server. Both groups together cover all files without changing the product limit. For a targeted run, use Playwright directly, for example `npx playwright test --config playwright.built.config.mjs tests/usability.spec.mjs`.
 
-Vitest exécute les tests unitaires et d’intégration. Les modules React utilisent jsdom et Testing Library ; les parcours réels utilisent Chromium via Playwright.
+Vitest runs unit and integration tests. React modules use jsdom and Testing Library. Browser workflows use Chromium through Playwright.
 
-Chaque fichier exécutable de src/, server/, shared/ et zk/ possède un fichier dédié au même emplacement sous tests/ avec le suffixe .test. Le test d’architecture échoue si un nouveau module n’a pas son fichier de test. Les configurations d’outillage ont leurs tests dans tests/config/.
+Each executable file in `src/`, `server/`, `shared/` and `zk/` has a dedicated file at the matching path under `tests/` with a `.test` suffix. The architecture test fails if a new module lacks its test file. Tooling configuration tests live under `tests/config/`.
 
-La présence d’un fichier n’est pas suffisante : les tests vérifient des comportements, erreurs, autorisations, formats et cycles de vie. Le rapport HTML généré par npm run test:coverage est disponible dans coverage/index.html. Les seuils globaux imposés sont 75 % des instructions/lignes/fonctions et 65 % des branches ; ils servent de plancher, pas de preuve de sécurité.
+Tests must cover behavior, errors, permissions, formats and lifecycles. A file’s presence alone is insufficient. The HTML report from `npm run test:coverage` is available at `coverage/index.html`. Global minimums are 75% for statements, lines and functions and 65% for branches. These thresholds cannot establish security.
 
-## Répartition
+## Coverage by area
 
-- Domaine : types, bornes, dates, empreintes stables, encodages et enveloppes malformées.
-- ZK : trois moteurs réels (Noir / UltraHonk, Circom / PLONK, Circom / FFLONK), un adaptateur simulé pour le contrat, sélection explicite, liaison moteur/circuit, option ZK obligatoire, nettoyage du témoin, compilation réelle et preuves falsifiées.
-- Serveur : mots de passe historiques, rotation/expiration, isolation des comptes, CSRF, clés publiques valides, erreurs expurgées, concurrence et saturation.
-- Stripe : vraies signatures de webhook SDK avec un client Stripe simulé, abonnement autoritatif, annulation, pages de résultats et sessions réutilisées. Aucun paiement externe n’est exécuté.
-- Interface : actions des composants, erreurs de saisie, accès à l’abonnement, téléchargement, archivage, vérification et conservation locale des entrées privées.
-- Bout en bout : inscription, abonnement, circuit, preuve WASM locale, téléchargement, archivage, vérification sans compte, falsification et expiration.
+- **Domain.** Types, bounds, dates, stable hashes, encodings and malformed envelopes.
+- **ZK.** Three real engines (Noir / UltraHonk, Circom / PLONK, Circom / FFLONK), a simulated contract adapter, explicit selection, engine-to-circuit binding, mandatory ZK option, witness cleanup, actual compilation and tampered proofs.
+- **Server.** Legacy passwords, rotation and expiry, account isolation, CSRF, valid public keys, redacted errors, concurrency and saturation.
+- **Stripe.** Real SDK webhook signatures with a simulated Stripe client, authoritative subscription state, cancellation, result pages and reused sessions. No external payment runs.
+- **Interface.** Component actions, input errors, subscription access, download, archiving, verification and local retention of private inputs.
+- **End to end.** Registration, subscription, circuit, local WASM proof, download, archiving, verification without an account, tampering and expiry.
 
-Les imports et exports de circuits, preuves, attestations et clés privées utilisent exclusivement l’extension `.clair`. Les tests contrôlent les filtres des sélecteurs et les noms réellement téléchargés, tout en conservant la validation du contenu JSON.
+Circuit, proof, attestation and private key imports and exports use only the `.clair` extension. Tests check file picker filters and actual download names while retaining JSON content validation.
 
-Les tests utilisent une base en mémoire et un port distinct ; ils ne réemploient pas le serveur ou la base personnels. Le test de migration SQLite crée seulement un dossier temporaire propre au test.
+Tests use an in-memory database and separate port, leaving personal servers and databases untouched. The SQLite migration test creates only its own temporary directory.
 
-Les tests Circom réutilisent les paramètres publics du cache `data/zk-parameters/`. À défaut, le premier lancement télécharge environ 76 Mo depuis PSE et en contrôle l’empreinte. Les tests des contraintes contournent la validation de l’interface pour soumettre directement des témoins invalides au WASM. Les tests cryptographiques vérifient aussi les falsifications et la reproductibilité des clés après recompilation. Le parcours navigateur complet s’exécute pour chacun des trois moteurs.
+Circom tests reuse cached public parameters from `data/zk-parameters/`. On a cache miss the first run downloads about 76 MB from PSE and verifies the hash. Constraint tests bypass interface validation to submit invalid witnesses directly to WASM. Cryptographic tests also cover tampering and key reproducibility after recompilation. All three engines run the full browser workflow.
 
-## Non-régression visuelle
+## Visual regression
 
-tests/visual/dashboard-desktop.png et dashboard-mobile.png sont les captures conservées avant le refactoring. Les tests les comparent avec une tolérance de zéro pixel différent, sans régénérer la référence. Ils couvrent les vues 1440 × 1050 et 390 × 844.
+`tests/visual/dashboard-desktop.png` and `dashboard-mobile.png` are screenshots retained from before refactoring. Tests compare against them with zero differing pixels allowed, without regenerating the reference. They cover 1440 × 1050 and 390 × 844 views.
 
-Ces captures ont été prises sous Windows/Chromium ; un autre système ou un changement de moteur de rendu peut produire des différences de police. Examiner toute différence avant une mise à jour volontaire des références. Ne pas remplacer les captures uniquement pour faire réussir un test.
+The screenshots came from Chromium on Windows. A different operating system or rendering engine may change font rendering. Inspect every difference before deliberately updating references. Never replace screenshots just to make a test pass.
 
-## Ajouter une fonctionnalité
+## Add a feature
 
-Ajouter son test au même chemin, vérifier le cas valide et les principales erreurs, puis lancer la suite concernée. Pour un moteur ZK, conserver une vraie preuve positive et des tests négatifs sur preuve, contexte et paramètres publics. Pour une route, tester aussi un autre compte et un compte sans abonnement.
+Add the test at the matching path, check the valid case and main errors, then run the relevant suite. For a ZK engine, retain a genuine valid proof and negative tests for the proof, context and public parameters. For a route, also test another account and an account without a subscription.
 
-Les tests d’architecture empêchent l’import de SDK ZK dans les écrans/domaine et la dispersion du SQL hors de la persistance.
+Architecture tests prevent importing ZK SDKs into screens or domain code and keep SQL in the persistence layer.
 
-## Signatures privées Noir
+## Private Noir signatures
 
-Les tests exécutent une vraie preuve UltraHonk avec signature P-256 cachée, puis sa vérification, la révocation et la falsification des dates. Les tests soumettent directement au programme Noir des témoins dont la valeur, la signature, l’UUID ou la validité ont été modifiés pour éviter de tester uniquement les gardes de l’interface. Les encodages nombre, date et booléen sont exécutés dans Noir. Les enveloppes mixtes publiques/privées sont contrôlées pour éviter toute fuite de signature ou valeur privée.
+The tests generate a real UltraHonk proof with a hidden P-256 signature, verify it and test revocation and date tampering. They submit witnesses with modified values, signatures, UUIDs or validity periods directly to Noir to check constraints beyond the interface. Noir executes number, date and boolean encodings. Tests inspect mixed public/private envelopes for leaked signatures or private values.
 
-Le parcours navigateur supplémentaire configure une entrée signée privée, émet et importe son attestation, génère et archive la preuve, puis vérifie sa provenance sans compte. Il contrôle l’absence de valeur et signature privées dans les requêtes API et dans l’export, ainsi que le refus des moteurs incompatibles.
+An additional browser workflow configures a private signed input, issues and imports its attestation, generates and archives the proof, then verifies provenance without an account. It checks that API requests and exports exclude private values and signatures and that incompatible engines are rejected.
 
-## Distribution hors ligne
+## Offline distribution
 
-Les tests de offline/ couvrent le registre public, les contrôles d’intégrité, les accès locaux, les erreurs expurgées et l’interface de vérification. La suite séparée `npm run test:offline` construit et télécharge le vrai logiciel, l’extrait hors du dépôt et utilise son Node embarqué pour vérifier les trois moteurs, une signature privée et une falsification. Voir [OFFLINE.md](OFFLINE.md).
+Tests under `offline/` cover the public registry, integrity checks, local access, redacted errors and verification interface. The separate `npm run test:offline` suite builds and downloads the actual software, extracts it outside the repository and uses its bundled Node to check all three engines, a private signature and tampering. See [OFFLINE.md](OFFLINE.md).
 
-## Abonnements et administration
+## Subscriptions and administration
 
-Les tests contrôlent les plafonds de stockage, les réservations simultanées, l’expiration et la confirmation idempotente des générations, le changement de mois, l’isolation des comptes et les changements d’offre. Le tableau de bord administrateur exige un identifiant autorisé et n’expose que des agrégats. Le contrat Stripe couvre le choix du tarif, l’expiration d’une session Checkout d’une autre offre et la réconciliation des droits après changement de tarif. Les transactions externes et les portefeuilles Apple Pay/Google Pay doivent être vérifiés avec votre compte Stripe ; les tests automatisés utilisent un client simulé.
+Tests cover storage caps, simultaneous reservations, expiry and idempotent confirmation of generations, month changes, account isolation and plan changes. The administrator dashboard requires an authorized ID and exposes only aggregates. The Stripe contract covers price selection, expiry of a Checkout session for a different plan and entitlement reconciliation after a price change. Automated tests use a simulated client. Check external transactions and Apple Pay/Google Pay wallets separately with your Stripe account.
 
-Configuration : [BILLING.md](BILLING.md).
+See [BILLING.md](BILLING.md) for configuration.
 
-Les tests Stripe couvrent les 30 jours sur les deux offres, le moyen de paiement obligatoire, la non-réutilisation après annulation et les tarifs chargés depuis Stripe. Les parcours ZK navigateur utilisent un serveur de fixture sous tests/helpers/browser-server.mjs, limité au port 3001 avec base en mémoire ; ses routes de préparation ne sont jamais importées par le serveur normal. Aucun endpoint de démonstration ne peut activer un compte dans le SaaS. Les transactions externes doivent ensuite être testées avec les valeurs du .env.
+Stripe tests cover the 30-day trial on both plans, the required payment method, prevention of trial reuse after cancellation and prices loaded from Stripe. Browser ZK workflows use a fixture server at `tests/helpers/browser-server.mjs`, restricted to port 3001 with an in-memory database. The regular server never imports its setup routes. No demo endpoint can activate a SaaS account. Test external transactions separately using the `.env` values.
 
-## TVA certifiée
+## Certified VAT
 
-Les tests tests/shared/vat.test.mjs et tests/zk/noir/vat-*.test.mjs vérifient les règles et les contraintes réelles. tests/vat-crypto.test.mjs ajoute un calcul UltraHonk sur 500 pièces et peut prendre plusieurs minutes selon la machine. tests/vat.spec.mjs réalise le parcours UBL complet avec archivage et quotas dans un navigateur, vérifie l’absence de détails privés dans les requêtes et rejette une source révoquée. Ces tests utilisent des clés, factures et comptes de démonstration isolés. Voir [TVA.md](TVA.md).
+`tests/shared/vat.test.mjs` and `tests/zk/noir/vat-*.test.mjs` check business rules and actual constraints. `tests/vat-crypto.test.mjs` adds a 500-document UltraHonk computation that may take several minutes depending on the machine. `tests/vat.spec.mjs` exercises the complete UBL workflow in a browser with archiving and quotas, checks requests for private details and rejects a revoked source. These tests use isolated demo keys, invoices and accounts. See [TVA.md](TVA.md).
 
 ## UBL
 
-Les tests de shared/ubl, shared/vat-documents et src/lib/ubl-validation contrôlent les espaces de noms, montants, références, profils, erreurs XSD et règles Schematron officielles. tests/ubl.spec.mjs exerce la validation, la certification, les originaux privés et la preuve TVA dans le navigateur, puis la vérification anonyme et la révocation. Le parcours principal utilise 500 documents. Le parcours court télécharge les exemples ZIP depuis l’interface, extrait leurs XML et les réimporte, puis vérifie les erreurs visibles et l’affichage mobile. Il s’exécute avec Vite et avec la version compilée pour couvrir les réponses HTTP gzip déjà décompressées par le navigateur. Les tests refusent aussi les anciens lots sans originaux UBL. Le test de distribution portable vérifie un relevé UBL version 2 sur 500 documents sans réseau. La génération des ressources est contrôlée par les empreintes des sources dans tests/scripts/build-ubl-assets.test.mjs.
+Tests for `shared/ubl`, `shared/vat-documents` and `src/lib/ubl-validation` cover namespaces, amounts, references, profiles, XSD errors and official Schematron rules. `tests/ubl.spec.mjs` exercises validation, certification, private originals and VAT proof generation in the browser, then anonymous verification and revocation. The main workflow uses 500 documents. The short workflow downloads the ZIP examples from the interface, extracts and reimports their XML, then checks visible errors and mobile layout. It runs with Vite and the built version to cover gzip HTTP responses already decompressed by the browser. Tests also reject legacy batches without UBL originals. The portable distribution test checks a 500-document version 2 UBL statement without network access. `tests/scripts/build-ubl-assets.test.mjs` checks asset generation against source hashes.
 
-Les exemples UBL anonymisés de tests/fixtures/ubl couvrent une vente avec acompte, une autoliquidation AE et un export G avec fournisseur étranger. Les règles officielles sont exécutées sur ces documents, puis sur des variantes non conformes : Note mal ordonnée, code VATEX invalide, mauvais schéma d’adresse et catégorie contradictoire. Le parcours navigateur prouve aussi leur total de TVA sans exposer les détails. Aucune correction automatique n’est appliquée à l’import.
+Anonymized UBL examples in `tests/fixtures/ubl` cover a sale with a deposit, an AE reverse charge and a G export with a foreign supplier. Official rules run on these documents and on invalid variants with a misplaced Note, invalid VATEX code, incorrect address scheme and conflicting category. The browser workflow also proves their VAT total without exposing details. Import applies no automatic corrections.
 
-## Parcours accessibles aux non spécialistes
+## Workflows for nonspecialists
 
-Les tests de JourneySteps vérifient l’étape courante accessible. Le parcours TVA teste la transmission locale du lot signé vers la preuve sans téléchargement intermédiaire, et l’import d’un lot reçu. Le scénario navigateur étranger vérifie cette continuité sur mobile, l’absence de factures et de clé privée dans les requêtes et les quotas. Les tests génériques vérifient toujours les trois moteurs, les résultats faux et les signatures privées, avec les réglages techniques repliés.
+`JourneySteps` tests check accessibility of the current step. The VAT workflow tests passing the signed batch locally to proof generation without an intermediate download and importing a received batch. The foreign supplier browser scenario checks this continuity on mobile, the absence of invoices and private keys from requests, and quotas. General tests still cover all three engines, false results and private signatures with technical settings collapsed.
 
-## Formulaire Stripe intégré
+## Embedded Stripe form
 
-Les fichiers billing-checkout.test.mjs et billing-management.test.mjs couvrent les sessions propres au compte, l’essai unique, les cartes, les récapitulatifs expirés ou modifiés, les paiements en attente, l’idempotence et le renouvellement. Chaque composant de paiement possède son fichier de test avec SDK simulé. Les tests security.test.mjs vérifient les CSP et l’isolation distinctes des documents ZK et de paiement. tests/billing.spec.mjs vérifie les navigations et le retour à un espace ZK isolé, avec un compte et une base de test.
+`billing-checkout.test.mjs` and `billing-management.test.mjs` cover account-specific sessions, one-time trial eligibility, cards, expired or changed summaries, pending payments, idempotency and renewal. Each payment component has a dedicated test file with a simulated SDK. The `security.test.mjs` tests check separate CSPs and isolation for ZK and payment documents. `tests/billing.spec.mjs` checks navigation and return to an isolated ZK workspace with a test account and database.
 
-Ces suites automatisées ordinaires ne débitent pas Stripe. Pour tester le formulaire réel, utiliser les clés de test du même compte et un compte Clair de test. Vérifier la carte 4242, le refus de carte, l’authentification bancaire, le changement d’offre qui termine l’essai, la mise à jour de carte, puis le renouvellement et les droits. Les portefeuilles demandent un appareil compatible et un domaine HTTPS enregistré ; leur présence dans les tests de composants ne constitue pas un paiement Apple Pay ou Google Pay réel.
+These ordinary automated suites make no Stripe charges. To test the actual form, use test keys from the same account and a test Clair account. Check the 4242 card, card decline, bank authentication, a plan change ending the trial, card update, renewal and entitlements. Wallets require a compatible device and registered HTTPS domain. Component tests do not perform actual Apple Pay or Google Pay payments.
 
-## Audit de sécurité
+## Security audit
 
-npm run test:security exécute les tests d’abus HTTP, de révocation de sessions, de secrets exclus des logs, de cookie HTTPS, de concurrence des mots de passe et de limites du compilateur. tests/security.spec.mjs vérifie la fermeture des accès aux fichiers internes avec un marqueur synthétique et le parcours de révocation dans le navigateur. Les suites attendent le renouvellement du budget de requêtes sans désactiver les limites de production.
+`npm run test:security` tests HTTP abuse handling, session revocation, exclusion of secrets from logs, HTTPS cookies, concurrent password operations and compiler limits. `tests/security.spec.mjs` checks that internal files are inaccessible using a synthetic marker and exercises revocation in the browser. The suites wait for the request budget to reset while leaving production limits active.
 
-Une première génération Noir a également été vérifiée avec une réoptimisation complète du cache Vite. Les entrées de précompilation incluent le worker pour éviter un rechargement tardif qui ferait perdre le formulaire.
+Initial Noir generation was also checked with full Vite cache reoptimization. Precompilation entries include the worker to prevent a late reload that would lose the form.
 
-Le workflow .github/workflows/security.yml prépare lint, audit npm, tests et parcours compilés sous Node LTS. Son exécution GitHub reste à vérifier après publication de ces fichiers. L’audit complet est décrit dans [AUDIT-SECURITE-2026-11-02.md](AUDIT-SECURITE-2026-11-02.md).
+The `.github/workflows/security.yml` workflow prepares linting, npm audit, tests and built application workflows under Node LTS. Its GitHub execution still needs verification after publication. See [AUDIT-SECURITE-2026-11-02.md](AUDIT-SECURITE-2026-11-02.md) for the full audit.
 
-Le job Linux de CI exclut les comparaisons de captures Windows à zéro pixel de différence ; celles-ci restent testées sur Windows. Le job Windows construit et teste la distribution portable pour une PR, un envoi sur main, un tag ou un déclenchement manuel.
+The Linux CI job excludes exact pixel comparisons with Windows screenshots. Those checks still run on Windows. The Windows job builds and tests the portable distribution on pull requests, pushes to main, tags and manual runs.
 
-## Confort d’utilisation
+## Usability
 
-[INTERFACE.md](INTERFACE.md) décrit les choix d’interface. Chaque nouveau composant et utilitaire dispose de son fichier de test. Les scénarios couvrent les erreurs du presse-papiers, l’annulation et l’échec des confirmations, le thème synchronisé entre consommateurs, le stockage bloqué, les données publiques autorisées à l’impression et le comptage des documents UBL vérifiés.
+[INTERFACE.md](INTERFACE.md) describes the interface choices. Every new component and utility has its own test file. Scenarios cover clipboard errors, cancelled and failed confirmations, theme synchronization across consumers, blocked storage, public data allowed in printouts and the count of verified UBL documents.
 
-`tests/usability.spec.mjs` couvre les préférences de l’appareil, le lien d’évitement, la FAQ, le clavier dans le menu mobile, le mot de passe, la recherche locale, la copie d’une empreinte complète et la confirmation avant suppression. Les parcours cryptographiques de `tests/app.spec.mjs` contrôlent aussi le rapport imprimable sur les trois moteurs et produisent un PDF public sur Noir. Pour les lancer : `npx playwright test --config playwright.built.config.mjs tests/usability.spec.mjs tests/app.spec.mjs` après `npm run build`.
+`tests/usability.spec.mjs` covers device preferences, the skip link, FAQ, mobile menu keyboard navigation, password handling, local search, copying a full fingerprint and confirmation before deletion. Cryptographic workflows in `tests/app.spec.mjs` also check printable reports on all three engines and produce a public PDF for Noir. Run `npx playwright test --config playwright.built.config.mjs tests/usability.spec.mjs tests/app.spec.mjs` after `npm run build`.
 
-## Démonstration TVA mesurée
+## Timed VAT demonstration
 
-`npm run demo:tva` construit puis mesure trois parcours complets pour chacun des volumes 10, 100 et 500, sur un serveur isolé en mémoire au port 3002. Chaque passage utilise les vrais XML validés, la signature, la preuve Noir et sa vérification anonyme. Les sept cas de rejet sont ensuite rejoués. Les mesures, captures, fichiers .clair, configuration et contrôles de requêtes restent dans un kit généré sous data/demo-tva, exclu de Git. Voir [le scénario et les limites de mesure](demo-tva/DEMONSTRATION.md).
+`npm run demo:tva` builds and measures three complete workflows at each volume of 10, 100 and 500 documents on an isolated in-memory server at port 3002. Each run uses validated XML, actual signing, a Noir proof and anonymous verification. The seven rejection cases then run again. Measurements, screenshots, .clair files, configuration and request checks stay in a generated kit under `data/demo-tva`, which Git ignores. See the [scenario and measurement limits](demo-tva/DEMONSTRATION.md).
 
-Les tests scripts/vat-demo-fixtures, vat-demo-server, vat-demo-report et benchmark-vat-demo couvrent la conformité des exemples, les erreurs volontaires, l’isolation et les droits du serveur, les bornes de mesure et les statistiques. Ils ne remplacent pas les exécutions réelles du navigateur.
+Tests for `scripts/vat-demo-fixtures`, `vat-demo-server`, `vat-demo-report` and `benchmark-vat-demo` cover example compliance, intentional errors, server isolation and entitlements, measurement boundaries and statistics. Actual browser runs remain necessary.

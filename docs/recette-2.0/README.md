@@ -1,103 +1,103 @@
-# Clair 2.0 · Recette des contrôles financés
+# Clair 2.0 · Acceptance testing for requester-funded checks
 
-Le 14 décembre 2026, deux organisations de démonstration ont traité **20 dossiers** sur la même installation. Chacune a consommé 10 unités. Le fournisseur commun a répondu gratuitement. Un tiers sans compte a pu vérifier chaque preuve. Après restauration, les 20 preuves et les 40 reçus correspondaient aux originaux.
+On December 14, 2026, two demo organizations processed **20 cases** on the same installation. Each used 10 credits. Their common supplier responded for free. A third party verified every proof without an account. After restoration, all 20 proofs and 40 receipts matched the originals.
 
-[Installer, ajouter un client et restaurer](EXPLOITATION.md) · [Consulter les mesures brutes](mesures.json) · [Rejouer les tests](../TESTING.md)
+[Install, add a client and restore](EXPLOITATION.md) · [View raw measurements](mesures.json) · [Repeat the tests](../TESTING.md)
 
-## Vérifier un résultat
+## Verify a result
 
-| Contrôle de septembre 2026  | Résultat public | Fichiers de démonstration                                                                                                     |
-| --------------------------- | --------------: | ----------------------------------------------------------------------------------------------------------------------------- |
-| Redevances                  |        300,00 € | [Preuve](royalties.preuve.clair) · [Référence de demande](royalties.demande.clair) · [Reçus et verdict](royalties.recus.json) |
-| TVA des ventes après avoirs |         19,10 € | [Preuve](vat.preuve.clair) · [Référence de demande](vat.demande.clair) · [Reçus et verdict](vat.recus.json)                   |
+| September 2026 check         | Public result | Demo files                                                                                                                    |
+| ---------------------------- | ------------: | ----------------------------------------------------------------------------------------------------------------------------- |
+| Royalties                    |       €300.00 | [Proof](royalties.preuve.clair) · [Request reference](royalties.demande.clair) · [Receipts and verdict](royalties.recus.json) |
+| Sales VAT after credit notes |        €19.10 | [Proof](vat.preuve.clair) · [Request reference](vat.demande.clair) · [Receipts and verdict](vat.recus.json)                   |
 
-1. Télécharger les fichiers bruts. Ouvrir **Vérifier une preuve** et choisir le fichier `.preuve.clair`. Ajouter la référence `.demande.clair` pour comparer la preuve au contrôle attendu. En situation réelle, demander cette référence au commanditaire par un canal indépendant.
-2. Lire séparément le calcul, la correspondance avec la demande et le statut de la source. Une signature identifie la clé qui a signé le lot. L’organisation doit encore établir qui détient cette clé et quelles données la source garantit.
-3. Comparer les empreintes des reçus. La remise par le fournisseur coûte zéro unité. Le commanditaire confirme une unité pour la vérification. La relecture du même résultat ne consomme rien de plus.
+1. Download the raw files. Open **Vérifier une preuve** and select the `.preuve.clair` file. Add the `.demande.clair` reference to compare the proof with the expected check. In a real case, obtain the reference from the requester through an independent channel.
+2. Review the calculation, request match and source status separately. A signature identifies the key that signed the batch. The organization still needs to establish who holds that key and which data the source vouches for.
+3. Compare the receipt fingerprints. The supplier’s submission costs zero credits. The requester confirms one credit for verification. Reviewing the same result costs nothing extra.
 
-Les clés sont fictives et propres à cette exécution. Le [registre archivé](sources.clair) permet de reproduire le verdict à cette date. Une autre installation peut indiquer une source inconnue. Le registre expire après sept jours et les signatures sont soumises à une limite de fraîcheur. Pour une démonstration à jour, relancer la recette. Ne jamais approuver ces clés de démonstration en production.
+The fictional keys are specific to this run. The [archived registry](sources.clair) lets you reproduce the verdict as of that date. Another installation may report an unknown source. The registry expires after seven days and signatures have a freshness limit. Repeat the acceptance test for a current demo. Never approve these demo keys in production.
 
-### Retrouver les montants à la main
+### Check the amounts by hand
 
-- **Redevances** — La vente de 12 000 € du produit A et son avoir de 2 000 € donnent une base de 10 000 €. La vente de 5 000 € du produit B est exclue. Le taux de 3 % donne 300,00 €. Le [calcul de référence](../../tests/helpers/royalty-oracle.mjs) travaille en centimes entiers avec `BigInt`, indépendamment du circuit. Il arrondit une seule fois en fin de période, les demi-centimes à l’écart de zéro. Voir les [lignes fictives](../../tests/helpers/royalties.mjs) et les [cas de référence](../../tests/royalty-oracle.test.mjs).
-- **TVA** — Les [deux pièces UBL fictives](../../tests/helpers/ubl.mjs) passent par le validateur et la signature du lot. Les 21,38 € de TVA facturée, diminués de 2,28 € sur l’avoir, donnent 19,10 €. La portée du résultat est décrite dans le [guide TVA](../TVA.md).
+- **Royalties.** A €12,000 sale of product A and a €2,000 credit note give a €10,000 base. Exclude the €5,000 sale of product B. The 3% rate gives €300.00. The [reference calculation](../../tests/helpers/royalty-oracle.mjs) works in whole cents with `BigInt` independently of the circuit. It rounds once at the end of the period, with half cents rounded away from zero. See the [fictional line items](../../tests/helpers/royalties.mjs) and [reference cases](../../tests/royalty-oracle.test.mjs).
+- **VAT.** The [two fictional UBL documents](../../tests/helpers/ubl.mjs) go through validation and batch signing. Subtracting €2.28 on the credit note from €21.38 in VAT charged gives €19.10. The [VAT guide](../TVA.md) explains the scope of this result.
 
-| Cas de redevances à 3 %                          | Montant de référence |
-| ------------------------------------------------ | -------------------: |
-| Vente A de 100 € et avoir B de 25 €              |               3,00 € |
-| Vente B de 100 € sans ligne A                    |               0,00 € |
-| Avoir A de 100 € rattaché à une vente antérieure |              −3,00 € |
-| Vente A de 0,50 €                                |               0,02 € |
-| Avoir A de 0,50 €                                |              −0,02 € |
-| Deux ventes A distinctes de 0,50 €               |               0,03 € |
-| Lot vide explicitement confirmé et signé         |               0,00 € |
+| Royalty case at 3%                               | Reference amount |
+| ------------------------------------------------ | ---------------: |
+| €100 sale of A and €25 credit note for B         |            €3.00 |
+| €100 sale of B with no line for A                |            €0.00 |
+| €100 credit note for A linked to an earlier sale |           −€3.00 |
+| €0.50 sale of A                                  |            €0.02 |
+| €0.50 credit note for A                          |           −€0.02 |
+| Two separate €0.50 sales of A                    |            €0.03 |
+| Explicitly confirmed and signed empty batch      |            €0.00 |
 
-Le retrait d’une ligne signée, un avoir sans rattachement ou une pièce dupliquée doivent être refusés. Une preuve valable pour un autre contrat ou une autre demande ne permet pas de répondre à ce dossier. Voir les [contrôles du lot](../../tests/shared/royalties.test.mjs) et les [contrôles de la preuve](../../tests/shared/royalties-proof.test.mjs).
+Clair must reject a missing signed line, an unlinked credit note or a duplicate document. A valid proof for a different contract or request cannot satisfy this case. See [batch checks](../../tests/shared/royalties.test.mjs) and [proof checks](../../tests/shared/royalties-proof.test.mjs).
 
-## Reproduire sur une installation isolée
+## Reproduce the test on an isolated installation
 
-Après [installation](EXPLOITATION.md), depuis la racine du dépôt, choisir la commande adaptée.
+After [installation](EXPLOITATION.md), run the appropriate command from the repository root.
 
-| Commande PowerShell                               | Exercice                                                                                                                                                                |
-| ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `npm.cmd run test:release`                        | Une série de quatre dossiers, avec coupures et restauration. C’est le scénario de la CI Linux.                                                                          |
-| `npm.cmd run test:release -- 5`                   | Cinq séries, soit vingt dossiers. Une pause de 61 secondes entre les séries respecte les limites de débit.                                                              |
-| `npm.cmd test -- tests/release-evidence.test.mjs` | Recompiler et vérifier les deux preuves publiées, les signatures, les références et les empreintes des reçus à la date d’enregistrement. Seul ce test fixe son horloge. |
+| PowerShell command                                | Exercise                                                                                                                                                 |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm.cmd run test:release`                        | Run four cases with interruptions and restoration. Linux CI uses this scenario.                                                                          |
+| `npm.cmd run test:release -- 5`                   | Run five series totaling twenty cases. A 61-second pause between series keeps requests within rate limits.                                               |
+| `npm.cmd test -- tests/release-evidence.test.mjs` | Recompile and verify the two published proofs, signatures, references and receipt fingerprints as of the recording date. Only this test fixes its clock. |
 
-Le [scénario](../../scripts/recette-2.0.mjs) crée un [serveur local distinct](../../tests/helpers/release-server.mjs) avec une base temporaire, une clé éphémère, un opérateur, deux gestionnaires et un compte gratuit. Il crée les organisations par l’API, active leurs devis, fait approuver la source par chacune, envoie les invitations et inverse les rôles TVA et Redevances entre les deux organisations à chaque paire. Le fournisseur calcule les preuves UltraHonk dans le processus client. Les fichiers publics sont déposés dans un nouveau sous-dossier de `data/release-2.0/`. Clés, identifiants et preuves changent à chaque exécution. Comparer les montants et les garanties.
+The [scenario](../../scripts/recette-2.0.mjs) starts a [separate local server](../../tests/helpers/release-server.mjs) with a temporary database, ephemeral key, operator, two managers and a free account. It creates organizations through the API, activates their quotes, gets each organization to approve the source, sends invitations and swaps the VAT and royalty roles between the two organizations for each pair. The supplier generates UltraHonk proofs in the client process. Public files go into a new subfolder of `data/release-2.0/`. Keys, IDs and proofs change on every run. Compare amounts and assurances.
 
-## Mesure sur le poste de recette
+## Measurements on the acceptance test computer
 
-Windows x64 10.0.26300, Node 24.22.2, un processus serveur et une base SQLite locale. Les deux organisations demandent, remettent et vérifient par paires. Le client calcule ses deux preuves l’une après l’autre. Les durées de remise et de vérification couvrent les appels HTTP initiaux jusqu’à la lecture de la réponse, hors calcul local de la preuve et hors répétitions. Les percentiles prennent le rang entier supérieur.
+The test ran on Windows x64 10.0.26300 with Node 24.22.2, one server process and a local SQLite database. Requests, submissions and verifications for the two organizations ran in pairs. The client generated the two proofs sequentially. Submission and verification times cover the initial HTTP calls through reading the response, excluding local proof generation and retries. Percentiles use the rank rounded up to the nearest integer.
 
-| Mesure                                                             | Observations |     Médiane | 95e centile |     Maximum |
-| ------------------------------------------------------------------ | -----------: | ----------: | ----------: | ----------: |
-| Remise                                                             |           20 |   724,59 ms | 1 313,13 ms | 1 342,33 ms |
-| Vérification du commanditaire                                      |           20 | 1 157,28 ms | 1 548,38 ms | 3 141,92 ms |
-| Attente avant compilation sans cache, validation et file comprises |           24 |     2,50 ms |   994,85 ms | 1 025,57 ms |
-| Acquisition du verrou SQLite par `BEGIN IMMEDIATE`                 |          104 |     0,01 ms |     0,03 ms |     0,04 ms |
+| Measurement                                                        | Observations |      Median | 95th percentile |     Maximum |
+| ------------------------------------------------------------------ | -----------: | ----------: | --------------: | ----------: |
+| Submission                                                         |           20 |   724.59 ms |     1,313.13 ms | 1,342.33 ms |
+| Requester verification                                             |           20 | 1,157.28 ms |     1,548.38 ms | 3,141.92 ms |
+| Wait before uncached compilation, including validation and queuing |           24 |     2.50 ms |       994.85 ms | 1,025.57 ms |
+| SQLite lock acquisition with `BEGIN IMMEDIATE`                     |          104 |     0.01 ms |         0.03 ms |     0.04 ms |
 
-Aucune erreur de verrouillage observée. Le pic de mémoire résidente du serveur atteint **222,66 Mio**. La base a grandi de **31 744 octets par dossier** en moyenne, d’après les pages SQLite hors journal. Le temps processeur du serveur, opérations de préparation et relectures incluses, représente **1,6414 seconde par dossier**, hors démarrage, restauration et génération côté client. Pour estimer la part processeur, multiplier le prix d’une heure de processeur par `1,6414 / 3 600`. Ajouter la mémoire, les périodes d’inactivité, le stockage, les sauvegardes, le réseau, l’exploitation et la redondance selon l’hébergement retenu.
+There were no observed locking errors. Peak resident server memory reached **222.66 MiB**. Database growth averaged **31,744 bytes per case** based on SQLite pages excluding the journal. Server CPU time averaged **1.6414 seconds per case**, including preparation and repeat reads but excluding startup, restoration and client-side generation. To estimate the CPU component, multiply the cost of one CPU hour by `1.6414 / 3600`. Add memory, idle time, storage, backups, network, operations and redundancy for your hosting configuration.
 
-Ces petits lots utilisent une capacité de 10. Les tests spécialisés éprouvent séparément **50 lignes de redevances** et **500 pièces de TVA**. La capacité d’import ne garantit pas la capacité de preuve. Le test numérique vérifie une ligne hors périmètre à 10¹² centimes, un résultat de 4 294 967 295 centimes et le refus du centime suivant. Les durées ci-dessus ne prédisent ni celles des lots maximaux ni le débit à grande échelle.
+These small batches use a capacity of 10. Separate tests exercise **50 royalty lines** and **500 VAT documents**. Import capacity does not guarantee proof capacity. The numeric test checks an out-of-scope line of 10¹² cents, a result of 4,294,967,295 cents and rejection of one cent above that limit. The timings above cannot predict maximum batch performance or large-scale throughput.
 
-### Coupures et restauration
+### Interruptions and restoration
 
-| Incident simulé                      | Durée locale | Contrôle effectué                                                                        |
-| ------------------------------------ | -----------: | ---------------------------------------------------------------------------------------- |
-| Arrêt forcé après remise             |    400,57 ms | Redémarrage et renvoi de deux dossiers avec récupération des mêmes reçus de remise       |
-| Arrêt forcé après débit              |    425,39 ms | Redémarrage et relecture des deux reçus de vérification à l’identique, sans second débit |
-| Sauvegarde à chaud                   |     24,23 ms | Copie SQLite en présence du journal WAL, contrôle d’intégrité et empreinte               |
-| Restauration dans un répertoire neuf |    380,90 ms | Contrôle de l’empreinte, redémarrage et lecture des deux soldes                          |
+| Simulated incident           | Local time | Check performed                                                                   |
+| ---------------------------- | ---------: | --------------------------------------------------------------------------------- |
+| Forced stop after submission |  400.57 ms | Restarted and resubmitted two cases, recovering the same submission receipts      |
+| Forced stop after debit      |  425.39 ms | Restarted and retrieved the same two verification receipts without a second debit |
+| Hot backup                   |   24.23 ms | Copied SQLite with the WAL present, checked integrity and computed the hash       |
+| Restore to a new directory   |  380.90 ms | Checked the hash, restarted and read both balances                                |
 
-La comparaison complète après reprise a retrouvé les 20 preuves et les deux reçus de chaque dossier. Elle vient après le chronométrage. La migration depuis la base du tag 1.0 (schéma 3) et les étapes intermédiaires est vérifiée séparément. La 2.0 conserve le schéma 7 de la 1.9, les versions des modules et les formats de preuve. La [procédure d’exploitation](EXPLOITATION.md) couvre la copie avant migration et le retour arrière.
+The full comparison after recovery found all 20 proofs and both receipts for each case. This comparison followed timing. Separate tests verify migration from the database at tag 1.0 (schema 3) and intermediate stages. Version 2.0 retains schema 7 from 1.9, module versions and proof formats. The [operations guide](EXPLOITATION.md) covers pre-migration copies and rollback.
 
-## Contrôles de confidentialité et de compatibilité
+## Privacy and compatibility checks
 
-La recette a inspecté les chemins d’API, les corps JSON de **321 échanges HTTP** et **50 entrées de journal applicatif**. Aucun des 11 marqueurs privés ni des 15 noms de champs interdits n’a été trouvé. Les secrets d’accès sont admis uniquement aux étapes prévues pour l’authentification et les invitations. Les références publiques du contrat, de la période et du partenaire restent visibles. Le test navigateur complète le contrôle des requêtes réellement émises par le poste du répondant.
+The acceptance test inspected API paths, JSON bodies from **321 HTTP exchanges** and **50 application log entries**. It found none of the 11 private markers or 15 prohibited field names. Access secrets are allowed only at designated authentication and invitation steps. Public contract, period and partner references remain visible. The browser test also checks requests actually sent from the respondent’s computer.
 
-| Garantie examinée                                                                                                     | Tests associés                                                                                                                                                                |
-| --------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Parcours guidé, réponses déclarées ou signées selon la demande, invité gratuit, partage à un tiers et confidentialité | [Navigateur](../../tests/organizations.spec.mjs), [pilote Redevances](../../tests/funded-pilot.test.mjs), [pilote TVA](../../tests/funded-vat.test.mjs)                       |
-| Cloisonnement, dernière unité concurrente, changement de période et répétitions                                       | [Invitations](../../tests/server/invitations.test.mjs), [stockage](../../tests/server/repository.test.mjs), [organisations](../../tests/server/routes/organizations.test.mjs) |
-| Paiement, champs transmis à Stripe et traitement des notifications                                                    | [Facturation des organisations](../../tests/server/organization-billing.test.mjs), [abonnements](../../tests/billing.test.mjs)                                                |
-| Signatures, lot vide signé, arrondis, capacités maximales et limites numériques                                       | [Redevances](../../tests/royalties-crypto.test.mjs), [TVA](../../tests/vat-crypto.test.mjs), [preuves archivées](../../tests/release-evidence.test.mjs)                       |
-| Migration des archives, essais, abonnements, quotas, invitations et réservations                                      | [Copie et restauration](../../tests/database-copy.test.mjs), [migrations](../../tests/server/database.test.mjs)                                                               |
-| Vérification portable sous Windows x64                                                                                | [Distribution](../../tests/offline-distribution.test.mjs), [mode d’emploi](../OFFLINE.md)                                                                                     |
+| Assurance examined                                                                                             | Related tests                                                                                                                                                                |
+| -------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Guided workflow, self-reported or signed responses as requested, free invitee, third-party sharing and privacy | [Browser](../../tests/organizations.spec.mjs), [royalty pilot](../../tests/funded-pilot.test.mjs), [VAT pilot](../../tests/funded-vat.test.mjs)                              |
+| Isolation, concurrent use of the last credit, period changes and retries                                       | [Invitations](../../tests/server/invitations.test.mjs), [storage](../../tests/server/repository.test.mjs), [organizations](../../tests/server/routes/organizations.test.mjs) |
+| Payment, fields sent to Stripe and notification handling                                                       | [Organization billing](../../tests/server/organization-billing.test.mjs), [subscriptions](../../tests/billing.test.mjs)                                                      |
+| Signatures, signed empty batch, rounding, maximum capacities and numeric limits                                | [Royalties](../../tests/royalties-crypto.test.mjs), [VAT](../../tests/vat-crypto.test.mjs), [archived proofs](../../tests/release-evidence.test.mjs)                         |
+| Migration of archives, trials, subscriptions, quotas, invitations and reservations                             | [Copy and restore](../../tests/database-copy.test.mjs), [migrations](../../tests/server/database.test.mjs)                                                                   |
+| Portable verification on Windows x64                                                                           | [Distribution](../../tests/offline-distribution.test.mjs), [user guide](../OFFLINE.md)                                                                                       |
 
-Le scénario à deux organisations fonctionne en mode démonstration. Les tests du paiement utilisent un client Stripe simulé et des notifications signées de test. Aucune carte ni transaction réelle n’a été utilisée. Cette observation couvre les flux testés. Les journaux du futur hébergeur, les sauvegardes et un parcours de paiement avec les prix du client restent à contrôler sur l’infrastructure de déploiement.
+The two-organization scenario runs in demo mode. Payment tests use a simulated Stripe client and signed test notifications. No real card or transaction was used. These observations cover the tested flows. The deployment infrastructure still needs checks of hosting provider logs, backups and a payment workflow using the client’s prices.
 
-## Étendre le parcours et décider du pilote
+## Extend the workflow and decide on the pilot
 
-Le [test Passage](../../tests/funded-passage.test.mjs) ajoute une règle uniquement au serveur de test. Une source signe ensemble une minute, deux coordonnées fictives et le lien à la demande. Le témoin privé conserve le point exact et le pseudonyme du boîtier. Le même moteur et le même registre d’unités servent à vérifier le résultat. Le test couvre aussi les sorties de zone ou de créneau, une signature altérée et le réemploi dans un autre dossier.
+The [Passage test](../../tests/funded-passage.test.mjs) adds a rule only to the test server. A source signs a minute, two fictional coordinates and the request binding together. The private witness retains the exact point and device pseudonym. The same engine and credit ledger verify the result. The test also covers locations outside the area, times outside the window, an altered signature and reuse in another case.
 
-Seules TVA et Redevances sont proposées aux clients. Une extension réelle exige notamment un circuit audité, un import guidé et un rapport adapté. Pour le pointage, il faut aussi qualifier le matériel, relier le porteur au boîtier, gérer les clés et examiner la collecte. Un pointage seul ne prouve ni la durée d’une visite ni la qualité d’un soin.
+Clients can use only VAT and Royalties. A real extension would require an audited circuit, guided import and a tailored report, among other things. For check-ins, the team would also need to qualify hardware, link the holder to the device, manage keys and review data collection. A single check-in cannot prove visit duration or quality of care.
 
-**À valider avec le premier client avant commercialisation**
+**Confirm the following with the first client before commercial launch**
 
-- Faire réaliser le parcours par un gestionnaire et un répondant non techniques sur leurs postes, puis faire relire le résultat par un tiers, y compris sur un second poste déconnecté.
-- Faire confirmer le périmètre du contrat, les avoirs, l’arrondi, les lots vides, la source autorisée ou la déclaration admise et les modalités de renouvellement des clés.
-- Confirmer les tarifs, les unités, les prix Stripe de test et le fonctionnement du paiement complet.
-- Fixer les volumes de pointe, le délai de réponse cible, la perte de données acceptable et le délai de reprise. Rejouer les mesures avec ces volumes sur l’hébergement retenu.
+- Have a nontechnical manager and respondent complete the workflow on their own computers. Ask a third party to review the result, including on a second disconnected computer.
+- Confirm contract scope, credit notes, rounding, empty batches, authorized source or permitted self-reporting and key renewal procedures.
+- Confirm rates, credits, Stripe test prices and the full payment workflow.
+- Agree on peak volumes, target response time, acceptable data loss and recovery time. Repeat the measurements at those volumes on the selected hosting platform.
 
-La mesure concerne un serveur unique. Après plusieurs pilotes payants reproductibles, réévaluer la file des tâches, l’idempotence, l’état partagé et la base transactionnelle avant de multiplier les instances. Une promesse de haute disponibilité exige un essai de basculement pendant une vérification, avec le même reçu, une seule unité débitée et une restauration chronométrée sur une autre infrastructure.
+These measurements cover a single server. After several reproducible paid pilots, reassess job queuing, idempotency, shared state and the transactional database before adding instances. A high availability commitment requires a failover test during verification that returns the same receipt, debits one credit and times restoration on separate infrastructure.

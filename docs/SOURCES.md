@@ -1,113 +1,113 @@
-# Sources de confiance et attestations signées
+# Trusted sources and signed attestations
 
-Cette version permet d’enregistrer une source avec sa clé publique P-256 et de vérifier ses données signées dans une preuve, publiques sur les trois moteurs ou privées avec Noir / UltraHonk. La page **Sources de confiance** affiche les sources disponibles, un aperçu FranceConnect grisé et le formulaire d’ajout ou de modification pour l’administrateur. FranceConnect reste un module à venir, sans connexion active ni présence dans les sources sélectionnables des circuits.
+This version lets you register a source with its P-256 public key and verify its signed data in a proof. All three engines support public signed inputs. Noir / UltraHonk also supports private signed inputs. **Sources de confiance** lists available sources, a disabled FranceConnect preview and the administrator’s form for adding or editing sources. FranceConnect is planned for a future release. It has no active connection and does not appear among selectable circuit sources.
 
-## Essayer le parcours
+## Try the workflow
 
-1. Un administrateur renseigne l’identifiant et le nom dans **Sources de confiance → Ajouter une autorité**, puis clique sur **Générer les clés**. Une archive ZIP contenant les clés privée et publique se télécharge automatiquement et la clé publique est remplie. Il peut aussi ouvrir **Clé publique et import d’une clé existante** pour importer une clé publique `.clair` ou `.json`, ou la coller. Cliquer ensuite sur **Enregistrer la source**. Pour configurer un administrateur local, ajouter son identifiant de compte à `ADMIN_USER_IDS` dans `.env`, puis redémarrer le serveur. L’identifiant du compte connecté est accessible dans `/api/session`.
-2. Le destinataire prépare son circuit en mode **Vrai ou faux**, choisit la source sur les entrées concernées et définit leurs noms de champs signés, par exemple `income_monthly_eur`. Ces entrées deviennent publiques par défaut ; avec Noir / UltraHonk, leur visibilité peut ensuite être passée à **Privée**. Source, empreinte de clé et champ attendu font partie de l’empreinte du circuit. Il utilise **Exporter le circuit public** dans l’éditeur pour transmettre sa structure à l’autorité ; ce fichier ne contient aucune valeur saisie pour une preuve.
-3. L’émetteur ouvre **Sources de confiance → Créer une attestation**. Cette page est accessible sans compte ni abonnement. Il sélectionne d’abord sa source : seuls les circuits enregistrés dans son compte qui désignent cette autorité avec sa clé actuelle sont proposés. Il peut aussi utiliser **Importer un circuit public** ; l’import est refusé si le circuit n’attribue aucun champ à cette source. Le formulaire affiche automatiquement les champs attendus de cette autorité avec leurs types et noms signés. Seules les entrées liées à sa clé actuelle sont proposées ; les données déclarées ou destinées à une autre autorité sont exclues. Les champs privés à signer sont identifiés comme tels. La liste des circuits des autres comptes n’est pas publiée.
-4. L’émetteur renseigne chaque valeur et importe sa clé privée JWK au format `.clair` ou la colle une seule fois pour signer l’ensemble. La clé reste locale et est effacée du formulaire après la tentative. Il télécharge un fichier `.attestation.clair` par champ et les transmet au destinataire. Chaque fichier contient une donnée signée, aucune preuve ZK, et est valable sept jours. La clé privée n’est jamais transmise. Le choix **Saisir un champ libre (avancé)** conserve la création manuelle sans circuit.
-5. Sur **Générer une preuve**, le destinataire utilise le champ de fichier directement visible pour importer l’attestation. La valeur est remplie automatiquement. La signature, les dates et la source approuvée sont contrôlées avant le calcul de la preuve ; aucune clé privée n’est nécessaire au destinataire.
-6. Une personne sans compte peut importer la preuve finale dans **Vérifier une preuve**. La provenance affiche le nom de l’émetteur approuvé après vérification.
-7. Révoquer une source ou remplacer sa clé retire l’approbation des anciennes attestations lors de leur prochaine vérification. Créer une nouvelle version du circuit pour utiliser une nouvelle clé.
+1. An administrator enters the ID and name in **Sources de confiance → Ajouter une autorité** and clicks **Générer les clés**. The browser automatically downloads a ZIP containing both keys and fills in the public key. Alternatively, open **Clé publique et import d’une clé existante** to import a `.clair` or `.json` public key or paste it. Click **Enregistrer la source**. To configure a local administrator, add their account ID to `ADMIN_USER_IDS` in `.env` and restart the server. Find the signed-in account ID at `/api/session`.
+2. The recipient prepares the circuit in **Vrai ou faux** mode, selects a source for the relevant inputs and defines their signed field names, such as `income_monthly_eur`. These inputs are public by default. With Noir / UltraHonk, change visibility to **Privée** if needed. The circuit fingerprint includes the source, key fingerprint and expected field. Use **Exporter le circuit public** in the editor to send the structure to the authority. This file contains no values entered for a proof.
+3. The issuer opens **Sources de confiance → Créer une attestation**. This page requires no account or subscription. Select the source first. The list shows only circuits saved in the issuer’s account that specify this authority with its current key. The issuer can also select **Importer un circuit public**. Import fails if the circuit assigns no field to this source. The form automatically shows the expected fields, types and signed names for this authority. Only inputs tied to its current key appear. Self-reported values and those intended for another authority are excluded. The form identifies private fields to sign. Other accounts’ circuit lists stay private.
+4. The issuer fills in each value and imports the JWK private key in `.clair` format or pastes it once to sign all fields. The key stays local and the form clears it after the attempt. The issuer downloads one `.attestation.clair` file per field and sends the files to the recipient. Each file contains one signed value, carries no ZK proof and remains valid for seven days. The private key never leaves the device. **Saisir un champ libre (avancé)** allows manual creation without a circuit.
+5. On **Générer une preuve**, the recipient imports the attestation using the visible file input. The form fills in the value automatically. Clair checks the signature, dates and approved source before generating the proof. The recipient needs no private key.
+6. Anyone can import the final proof in **Vérifier une preuve** without an account. After verification, the provenance section shows the approved issuer’s name.
+7. Revoking a source or replacing its key removes approval of older attestations on their next verification. Create a new circuit version to use a new key.
 
-**Signer manuellement avec une clé privée** reste disponible dans un volet replié sous chaque champ signé de la page de génération. Le destinataire utilise généralement le fichier fourni par la source. Le JSON peut aussi être collé dans **Coller une attestation JSON**.
+**Signer manuellement avec une clé privée** remains available in a collapsed panel under each signed field on the generation page. Recipients usually use the file supplied by the source. They can also paste JSON in **Coller une attestation JSON**.
 
-Modifier une valeur chargée retire son attestation : fournir une nouvelle attestation ou signer à nouveau avant de générer. L’attestation est une déclaration de l’émetteur ; elle ne garantit ni sa vérité ni l’identité du porteur. Les fichiers restent copiables et réutilisables pendant leur validité.
+Editing a loaded value removes its attestation. Supply a new attestation or sign again before generation. The attestation records a statement by the issuer. It guarantees neither accuracy nor the holder’s identity. Files can be copied and reused during their validity period.
 
-## Créer les clés d’une source
+## Create source keys
 
-La génération utilise Web Crypto dans le navigateur, sur HTTPS ou localhost. Un seul clic lance le téléchargement de `identifiant.cles.zip`, contenant `identifiant.cle-publique.clair` et `identifiant.cle-privee.clair`, et remplit la clé publique du formulaire. Seule cette clé publique est envoyée au registre lors de l’enregistrement.
+The browser generates keys with Web Crypto over HTTPS or localhost. One click downloads `identifiant.cles.zip`, containing `identifiant.cle-publique.clair` and `identifiant.cle-privee.clair`, and fills in the form’s public key. Registration sends only that public key to the registry.
 
-Décompresser l’archive et conserver `identifiant.cle-privee.clair` chez la personne autorisée à signer. Ce fichier contient la clé privée JWK P-256 attendue par **Créer une attestation** et **Certifier des factures**. La clé privée n’est ni affichée, ni envoyée au serveur, ni enregistrée dans le stockage du navigateur ; elle n’est utilisée en mémoire que pour préparer le téléchargement. Si l’enregistrement échoue, conserver l’archive déjà téléchargée et réessayer l’enregistrement avec la même clé publique.
+Extract the archive and entrust `identifiant.cle-privee.clair` to the authorized signer. It contains the P-256 JWK private key required by **Créer une attestation** and **Certifier des factures**. The browser neither displays the private key nor sends it to the server or saves it in browser storage. Key generation uses it in memory only to prepare the download. If registration fails, retain the downloaded archive and retry with the same public key.
 
-L’identifiant accepte 1 à 40 lettres minuscules, chiffres ou tirets. Le formulaire convertit les majuscules, accents et espaces à la saisie : `Source Démo` devient `source-demo`.
+IDs accept 1 to 40 lowercase letters, digits or hyphens. The form normalizes uppercase letters, accents and spaces as you type. For example, `Source Démo` becomes `source-demo`.
 
-## Modifier les autorités
+## Edit authorities
 
-Le tableau **Autorités de confiance** affiche le nom, l’identifiant, le statut, la clé publique et les actions. Un administrateur clique sur **Modifier** dans une ligne pour changer le nom, le statut ou la clé publique, puis sur **Enregistrer** ou **Annuler**. L’identifiant reste stable. La révocation et le remplacement d’une clé demandent confirmation. Les autorités révoquées restent visibles aux administrateurs et peuvent être réactivées ; le registre public et les sélecteurs de signature continuent de ne proposer que les autorités approuvées.
+The **Autorités de confiance** table shows name, ID, status, public key and actions. Administrators click **Modifier** in a row to change the name, status or public key, then **Enregistrer** to save or **Annuler** to cancel. The ID stays fixed. Revoking or replacing a key requires confirmation. Administrators can still see and reactivate revoked authorities. The public registry and signing selectors list only approved authorities.
 
-L’import ou le collage d’une clé publique accepte un objet JWK public P-256 de 4 Ko maximum. Les métadonnées JWK usuelles (`alg`, `ext`, `key_ops`, `use`, `kid`) sont acceptées lorsqu’elles correspondent à une clé de vérification ECDSA P-256 ; seuls `kty`, `crv`, `x` et `y` sont envoyés au registre. Les clés privées et les points elliptiques invalides sont refusés localement. Pour changer la clé d’une source existante, utiliser **Modifier** ; l’enregistrement d’une nouvelle clé conserve la confirmation de remplacement et ses conséquences sur les anciennes attestations.
+Import or paste a public P-256 JWK object up to 4 KB. Standard JWK metadata (`alg`, `ext`, `key_ops`, `use`, `kid`) is accepted when consistent with an ECDSA P-256 verification key. Only `kty`, `crv`, `x` and `y` go to the registry. Local checks reject private keys and invalid elliptic curve points. To change an existing source’s key, select **Modifier**. Saving a new key still requires confirmation of the replacement and its implications for earlier attestations.
 
-## Création des circuits
+## Create circuits
 
-**Créer un circuit** ouvre un exemple simple : un entier privé `value_1`, comparé à 18. Les modèles majorité, revenus et liste restent accessibles depuis le tableau de bord.
+**Créer un circuit** opens a simple example comparing a private integer `value_1` with 18. Age, income and list templates remain accessible from the dashboard.
 
-Supprimer une entrée réaffecte ses références dans l’arbre à une entrée restante, en privilégiant le même type. Un message indique cette modification ; vérifier la règle avant de l’enregistrer. La dernière entrée ne peut pas être supprimée. Une référence absente dans un brouillon est signalée dans son sélecteur au lieu d’afficher silencieusement une autre entrée.
+Deleting an input reassigns its tree references to a remaining input, preferably of the same type. A message explains the change. Review the rule before saving. You cannot delete the final input. A draft selector flags a missing reference instead of silently displaying a different input.
 
-## Signature et liaison avec la preuve
+## Signing and binding to the proof
 
-`shared/attestations.mjs` définit le protocole applicatif `clair-attestation/1`, utilisant ECDSA P-256 avec SHA-256. Ce format applicatif n’est pas un JWT/JWS ni un format de signature réglementaire.
+`shared/attestations.mjs` defines the application protocol `clair-attestation/1`, which uses ECDSA P-256 with SHA-256. It is a custom application format outside JWT/JWS and regulated signature formats.
 
-La clé publique est un JWK strict contenant uniquement `kty`, `crv`, `x`, `y`. Son empreinte est le SHA-256 hexadécimal du JSON compact UTF-8 suivant, dans cet ordre exact :
+The public key is a strict JWK containing only `kty`, `crv`, `x` and `y`. Its fingerprint is the hexadecimal SHA-256 digest of the following compact UTF-8 JSON, in this exact order. The placeholders stand for the base64url coordinates.
 
 ```text
 {"crv":"P-256","kty":"EC","x":"coordonnée_base64url","y":"coordonnée_base64url"}
 ```
 
-Le message signé est l’UTF-8 de `JSON.stringify` appliqué au tableau suivant, sans espaces :
+The signed message is the UTF-8 encoding of `JSON.stringify` applied to the following array without spaces.
 
 ```text
 [format, id, issuerId, keyHash, claim, type, value, issuedAt, expiresAt]
 ```
 
-- `format` vaut `clair-attestation/1`.
-- `id` est un UUID ; `issuerId` correspond au registre ; `keyHash` est l’empreinte ci-dessus.
-- `claim` précise la donnée et son unité, par exemple `invoice_total_cents` ou `income_monthly_eur`.
-- `type` vaut `number`, `date` ou `boolean`. `value` conserve le type JSON ; les dates sont `YYYY-MM-DD`.
-- `issuedAt` et `expiresAt` sont des dates ISO UTC avec suffixe Z. Une attestation future ou expirée est refusée selon l’horloge du vérificateur.
-- `signature` contient les 64 octets ECDSA r||s (IEEE P1363), encodés en base64url sans padding. Convertir les signatures DER avant import.
-- Le fichier ajoute `publicKey` et `signature`. La clé embarquée permet de vérifier la signature, mais n’accorde aucune confiance sans correspondance avec le registre approuvé.
+- `format` is `clair-attestation/1`.
+- `id` is a UUID, `issuerId` matches the registry and `keyHash` is the fingerprint above.
+- `claim` identifies the value and unit, for example `invoice_total_cents` or `income_monthly_eur`.
+- `type` is `number`, `date` or `boolean`. The `value` field retains its JSON type. Dates use `YYYY-MM-DD`.
+- `issuedAt` and `expiresAt` are ISO UTC timestamps ending in Z. The verifier rejects future or expired attestations according to its clock.
+- `signature` holds the 64 ECDSA r||s bytes (IEEE P1363), encoded as unpadded base64url. Convert DER signatures before import.
+- The file adds `publicKey` and `signature`. The embedded key supports signature verification. Trust requires a match in the approved registry.
 
-`clair-proof/3` conserve la preuve et les paramètres publics v2, et ajoute une liste `attestations` de couples `{inputId, attestation}`. Chaque entrée signée exige exactement une attestation. Doublons, ajouts, champs inattendus et clés privées sont refusés. L’import contrôle source, clé, champ, type et valeur. Le worker vérifie ensuite la signature, la période de validité et la clé actuellement approuvée.
+`clair-proof/3` retains the v2 proof and public parameters and adds an `attestations` list of `{inputId, attestation}` pairs. Each signed input requires exactly one attestation. Clair rejects duplicates, additions, unexpected fields and private keys. Import checks the source, key, field, type and value. The worker then checks the signature, validity period and currently approved key.
 
-Pour les entrées publiques, la signature est vérifiée **hors du circuit ZK**. La liaison concerne des entrées publiques : le vérificateur compare exactement la valeur signée au paramètre public contrôlé cryptographiquement par le moteur. La politique de source est liée au circuit par son empreinte. Noir propose aussi les entrées signées privées selon le protocole décrit ci-dessous.
+For public inputs, signature verification runs **outside the ZK circuit**. The verifier compares the exact signed value with the public parameter cryptographically checked by the engine. The circuit fingerprint binds the source policy. Noir also supports private signed inputs through the protocol below.
 
-Les preuves historiques v1/v2 restent compatibles. Un circuit exigeant une signature ne peut pas utiliser une enveloppe v1/v2 sans attestation. Les trois moteurs partagent la couche de provenance dans `zk/operations.mjs`.
+Legacy v1/v2 proofs remain compatible. A circuit requiring a signature cannot use a v1/v2 envelope without an attestation. All three engines share the provenance layer in `zk/operations.mjs`.
 
-## Intégration ultérieure
+## Future integration
 
-Un logiciel de facturation ou une banque pourra produire ce format avec sa clé privée conservée dans son propre système, ou utiliser un adaptateur vers un format standard explicitement pris en charge. Le registre de clés publiques est administré côté serveur ; l’application ne propose aucune API serveur de signature.
+Invoicing software or a bank could generate this format with a private key kept in its own system or use an adapter for an explicitly supported standard format. The server manages the public key registry. The application offers no server-side signing API.
 
-Étendre les signatures privées à un autre moteur nécessitera des contraintes de vérification équivalentes et des tests cryptographiques. Une identité réelle nécessitera aussi la liaison entre sujet, détenteur et attestation.
+Extending private signatures to another engine would require equivalent verification constraints and cryptographic tests. Real-world identity would also require a binding among subject, holder and attestation.
 
-Le registre est celui de l’instance Clair utilisée pour vérifier. Vérifier une provenance approuvée nécessite son accès ; un fichier n’embarque pas d’approbation faisant autorité. L’archivage valide le format et ne remplace pas une vérification.
+Verification uses the registry of the selected Clair instance. Confirming approved provenance requires access to that registry. No file carries authoritative approval. Archiving validates the format. Verification remains a separate step.
 
-## Fichiers échangés
+## Exchanged files
 
-Les fichiers de l’application utilisent une seule extension : `.clair`. Leur contenu reste du JSON. Le nom précise l’usage sans multiplier les extensions : `majorite.preuve.clair`, `majorite.circuit.clair`, `revenus.attestation.clair` ou `source.cle-privee.clair` pour une clé privée JWK.
+Application files share the `.clair` extension and retain JSON content. Filenames indicate purpose, for example `majorite.preuve.clair`, `majorite.circuit.clair`, `revenus.attestation.clair` or `source.cle-privee.clair` for a JWK private key.
 
-Les sélecteurs de fichiers filtrent les `.clair`, y compris l’import de clés privées. L’import de clé publique accepte aussi les `.json` pour les clés produites par un outil externe. Les schémas, signatures et versions des protocoles restent inchangés.
+File pickers filter for `.clair`, including private key import. Public key import also accepts `.json` for keys from external tools. Schemas, signatures and protocol versions remain unchanged.
 
-## Entrées signées privées avec Noir
+## Private signed inputs with Noir
 
-Dans l’éditeur, choisir **Noir / UltraHonk**, le mode **Vrai ou faux**, une source approuvée puis la visibilité **Privée** du champ. La clé publique de la source est figée dans le circuit en plus de son empreinte. Les autres moteurs ne proposent pas cette combinaison et les appels qui contournent l’interface sont refusés.
+In the editor, select **Noir / UltraHonk**, **Vrai ou faux** mode, an approved source and **Privée** visibility for the field. The circuit fixes both the source public key and its fingerprint. Other engines omit this combination and reject calls that bypass the interface.
 
-Le parcours d’émission reste le même : l’autorité importe le circuit, renseigne la valeur et signe localement avec sa clé P-256. Le formulaire crée automatiquement une attestation `clair-attestation/2` pour un champ privé ; les champs publics conservent `clair-attestation/1`. L’attestation remise au destinataire contient la valeur en clair ; elle doit lui être transmise comme une donnée confidentielle.
+Issuance follows the same steps. The authority imports the circuit, enters the value and signs locally with its P-256 key. The form automatically creates a `clair-attestation/2` attestation for a private field. Public fields retain `clair-attestation/1`. The attestation delivered to the recipient contains the plaintext value. Transmit it as confidential data.
 
-Le destinataire importe ce fichier `.attestation.clair`. Noir contraint la signature sur la valeur réellement utilisée dans la règle. Un simple contrôle JavaScript ne suffit jamais à certifier une entrée privée.
+The recipient imports the `.attestation.clair` file. Noir constrains the signature on the actual value used in the rule. A JavaScript check alone cannot certify a private input.
 
-Le message signé v2 contient exactement 189 octets, dans cet ordre :
+The v2 signed message contains exactly 189 bytes in the following order.
 
-- Le domaine ASCII `clair-private/2:` (16 octets).
-- `issuerId` ASCII complété par des zéros à 40 octets, puis `claim` complété à 64 octets.
-- Les 32 octets décodés de `keyHash`.
-- Le type sur un octet : nombre 0, date 1, booléen 2.
-- La valeur sur 4 octets non signés, ordre big-endian : entier, date YYYYMMDD ou booléen 0/1.
-- L’UUID `id` sur 16 octets, sans tirets.
-- `issuedAt`, puis `expiresAt`, chacun sur 8 octets non signés big-endian : millisecondes Unix.
+- The ASCII domain `clair-private/2:` (16 bytes).
+- ASCII `issuerId` zero-padded to 40 bytes, followed by `claim` padded to 64 bytes.
+- The 32 decoded bytes of `keyHash`.
+- One type byte, with 0 for number, 1 for date and 2 for boolean.
+- A four-byte unsigned big-endian value representing an integer, a YYYYMMDD date or a 0/1 boolean.
+- The UUID `id` as 16 bytes without hyphens.
+- `issuedAt` followed by `expiresAt`, each encoded as eight unsigned big-endian bytes of Unix time in milliseconds.
 
-ECDSA P-256 signe le SHA-256 de ces octets. Le circuit reconstruit le message et son hachage avec le padding SHA-256 standard. La signature est normalisée en low-s à la préparation du témoin pour Noir ; la signature ECDSA équivalente conserve la même validité.
+ECDSA P-256 signs the SHA-256 digest of these bytes. The circuit reconstructs the message and hash with standard SHA-256 padding. Preparing the Noir witness normalizes the signature to low-s form. The equivalent ECDSA signature retains its validity.
 
-L’enveloppe `clair-proof/4` conserve le circuit, la preuve, le résultat, les données publiques et les attestations des champs publics. Elle n’inclut ni valeur privée, ni signature privée, ni UUID privé. `privateAttestations` expose uniquement `inputId`, `issuedAt` et `expiresAt`. Les paramètres publics sont : contexte, résultat, valeurs publiques dans l’ordre du circuit, puis dates d’émission/expiration pour chaque champ signé privé dans l’ordre du circuit. L’import vérifie la concordance exacte des dates lisibles avec ces paramètres.
+The `clair-proof/4` envelope retains the circuit, proof, result, public data and public field attestations. It excludes private values, private signatures and private UUIDs. The `privateAttestations` field exposes only `inputId`, `issuedAt` and `expiresAt`. Public parameters start with the context and result, followed by public values in circuit order, then issuance and expiry timestamps for each private signed field in circuit order. Import checks that readable dates match these parameters exactly.
 
-La vérification contrôle la preuve ZK, l’approbation courante de la clé et la période de validité. Révocation, remplacement de clé ou expiration rendent la provenance invalide. Les dates publiques peuvent permettre une corrélation ; la valeur et la signature restent cachées. La certification désigne une déclaration signée de la source, pas l’identité du porteur ni la vérité de sa déclaration. Un calcul intégrant une signature peut être plus long qu’un circuit de comparaison seul.
+Verification checks the ZK proof, current key approval and validity period. Revocation, key replacement or expiry invalidates provenance. Public dates may allow correlation. Values and signatures stay hidden. Certification establishes a signed statement by the source. It cannot establish the holder’s identity or the truth of that statement. A computation involving a signature can take longer than a simple comparison circuit.
 
-## Relevés de factures
+## Invoice statements
 
-Le module TVA accepte un relevé exhaustif signé par une source P-256 approuvée, qui engage toutes les pièces privées d’une entreprise et d’une période. La signature porte sur un engagement du lot complet ; elle ne publie pas les factures. La source certifie l’exhaustivité et la qualification fiscale, et le circuit vérifie l’engagement, les dates et les calculs. Voir [TVA.md](TVA.md).
+The VAT module accepts a complete statement signed by an approved P-256 source, committing to all private documents for a company and period. The source signs a commitment to the entire batch without publishing invoices. It certifies completeness and tax classification. The circuit checks the commitment, dates and calculations. See [TVA.md](TVA.md).
 
-## Données UBL
+## UBL data
 
-Une facture UBL valide ne constitue pas une source de confiance à elle seule. L’autorité approuvée valide les documents et certifie le relevé complet, dont la version 2 lie les originaux UBL aux données normalisées. Les connexions aux API des plateformes et leurs procédures de clôture restent distinctes de cet import local. Voir [UBL.md](UBL.md).
+A valid UBL invoice alone cannot establish trust. The approved authority validates documents and certifies the complete statement. Version 2 binds UBL originals to normalized data. Platform API connections and their closing procedures remain separate from this local import. See [UBL.md](UBL.md).

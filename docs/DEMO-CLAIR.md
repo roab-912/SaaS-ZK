@@ -1,128 +1,130 @@
-# Démontrer Clair 2.0 de bout en bout
+# Demonstrate Clair 2.0 from start to finish
 
-[Voir les 23 étapes en vidéo](../videos/2026-12-14/clair-2.0.mp4?raw=true) · [Retour à l’accueil du dépôt](../README.md)
+[Watch all 23 steps in the video](../videos/2026-12-14/clair-2.0.mp4?raw=true) · [Back to the repository README](../README.md)
 
-Le scénario se joue avec deux fenêtres. Atelier Clair finance le contrôle. Le partenaire répond gratuitement. Pour montrer la vérification publique, ouvrez ensuite un autre navigateur sans vous connecter.
+Use two browser windows. Atelier Clair pays for the check and the partner responds for free. To demonstrate public verification, open a different browser later without signing in.
 
-## Démarrer une session
+The app is in French. Labels from the interface appear in **bold** so you can match them to the screen.
 
-Avec [Node.js 24.22.2](../.node-version) et npm, ouvrez un terminal à la racine du projet. Après un premier `npm ci`, choisissez **une** des deux commandes.
+## Start a session
 
-| Objectif                                                   | Commande                                                                                            |
-| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Démontrer tous les contrôles sans abonnement ni clé Stripe | `npm run demo:clair`                                                                                |
-| Montrer aussi les forfaits et la facturation de test       | `npm run demo:clair -- --stripe` après la [configuration Stripe](#présenter-les-abonnements-stripe) |
+With [Node.js 24.22.2](../.node-version) and npm installed, open a terminal at the project root. Run `npm ci` once, then choose **one** of the following commands.
 
-Sous PowerShell, utilisez `npm.cmd` si l’exécution de `npm.ps1` est bloquée. Attendez l’affichage de **Clair · démonstration isolée**. Gardez le terminal ouvert. Il indique le mot de passe temporaire des deux comptes et le chemin du dossier `data/demo-clair/session-…` de ce lancement.
+| Goal                                                         | Command                                                                                       |
+| ------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| Demonstrate all checks without a subscription or Stripe keys | `npm run demo:clair`                                                                          |
+| Include plans and test billing                               | `npm run demo:clair -- --stripe` after [setting up Stripe](#demonstrate-stripe-subscriptions) |
 
-1. Dans une fenêtre normale, ouvrez [Clair](http://localhost:3003), cliquez sur **Connexion** et connectez-vous avec `gestion@example.test`.
-2. Dans une fenêtre privée, ouvrez la même adresse et connectez-vous avec `partenaire@example.test`. Deux onglets d’une même fenêtre partageraient la connexion.
-3. Gardez le dossier de la session à portée de main. Utilisez des données fictives uniquement. Le premier calcul peut nécessiter un accès Internet pour obtenir les paramètres cryptographiques publics.
+In PowerShell, use `npm.cmd` if your system blocks `npm.ps1`. Wait for **Clair · démonstration isolée** and keep the terminal open. It displays the temporary password for both accounts and the path to this run’s `data/demo-clair/session-…` folder.
 
-Chaque lancement crée une base en mémoire, une clé de signature éphémère, une source approuvée **Facturation Atelier** et quatre contrôles pour trois partenaires. La base habituelle du projet reste intacte. La vidéo commence avec les comptes connectés.
+1. In a regular window, open [Clair](http://localhost:3003), click **Connexion** and sign in as `gestion@example.test`.
+2. In a private window, open the same address and sign in as `partenaire@example.test`. Two tabs in the same window would share a login.
+3. Keep the session folder handy. Use fictional data only. The first calculation may need internet access to download public cryptographic parameters.
 
-## Retrouver les actions
+Each run creates an in-memory database, a temporary signing key, an approved source called **Facturation Atelier** and four checks for three partners. The project’s usual database stays intact. The video starts with both accounts signed in.
 
-- **Vue d’ensemble** permet de choisir un contrôle. **Espaces organisation** regroupe les demandes envoyées et les forfaits des organisations. **Demandes reçues** rassemble les dossiers auxquels répondre.
-- **Vérifier une preuve** reste accessible sans connexion. Ouvrez **Plus** pour retrouver les preuves archivées, les circuits, les sources et l’aide.
-- Après connexion, cliquez sur votre initiale en haut à droite pour ouvrir **Espace personnel**, **Mon abonnement** ou vous déconnecter. Le bouton d’apparence permet de passer du thème clair au thème sombre.
-- Sur téléphone, ouvrez le menu en haut à gauche. **Plus** déplie les outils complémentaires dans ce menu.
+## Find your way around
 
-## 1. Demander des redevances
+- Choose a check on the overview page (**Vue d’ensemble**). **Espaces organisation** lists your organizations’ outgoing requests and plans. **Demandes reçues** lists cases awaiting your response.
+- You can verify a proof (**Vérifier une preuve**) without signing in. Open **Plus** for archived proofs, circuits, sources and help.
+- Once signed in, click your initial at the top right to open your personal workspace (**Espace personnel**), manage your subscription (**Mon abonnement**) or sign out. Use the appearance button to switch between light and dark themes.
+- On a phone, open the menu at the top left. Tap **Plus** to reveal the additional tools.
 
-Dans la fenêtre du demandeur, cliquez sur **Redevances sur ventes** depuis la vue d’ensemble. Vérifiez que l’organisation active est **Atelier Clair**.
+## 1. Request a royalty check
 
-| Champ                           | Valeur de la démo                        |
-| ------------------------------- | ---------------------------------------- |
-| Entreprise partenaire           | `FR00000000000`                          |
-| Adresse du contact invité       | `partenaire@example.test`                |
-| Période                         | Du 01/09/2026 au 30/09/2026              |
-| Date limite de réponse          | Conserver la date proposée               |
-| Référence et version du contrat | `C-1` et `1`                             |
-| Référence du produit            | `SKU-A`                                  |
-| Taux de redevance (%)           | `3`                                      |
-| Niveau d’origine accepté        | **Déclaration et pièces justificatives** |
+In the requester’s window, select sales royalties (**Redevances sur ventes**) on the overview page. Make sure **Atelier Clair** is the active organization.
 
-1. Cliquez sur **Enregistrer le brouillon**. Aucune unité n’est réservée à ce stade.
-2. Dans **Mes demandes**, ouvrez **Vérifier les informations avant l’envoi**. Relisez le récapitulatif et cliquez sur **Envoyer la demande de contrôle**.
-3. Cliquez sur **Copier le lien** et collez-le dans la barre d’adresse de la fenêtre privée. Le partage de l’invitation est manuel. Le lien est masqué dans la vidéo.
+| Field                          | Demo value                                                                              |
+| ------------------------------ | --------------------------------------------------------------------------------------- |
+| Partner company                | `FR00000000000`                                                                         |
+| Invited contact’s email        | `partenaire@example.test`                                                               |
+| Period                         | September 1–30, 2026 (`01/09/2026` to `30/09/2026`)                                     |
+| Response deadline              | Keep the suggested date                                                                 |
+| Contract reference and version | `C-1` and `1`                                                                           |
+| Product reference              | `SKU-A`                                                                                 |
+| Royalty rate (%)               | `3`                                                                                     |
+| Accepted source of data        | Self-reported data with supporting documents (**Déclaration et pièces justificatives**) |
 
-Le solde passe à **3 disponibles · 1 réservé · 0 consommé**.
+1. Click **Enregistrer le brouillon** to save the draft. Saving a draft leaves all four credits available.
+2. In **Mes demandes**, open **Vérifier les informations avant l’envoi**. Review the summary and click **Envoyer la demande de contrôle** to send the request.
+3. Click **Copier le lien** and paste the link into the private window’s address bar. You share the invitation manually. The video hides the link.
 
-## 2. Répondre gratuitement
+The balance now shows **3 available · 1 reserved · 0 used**.
 
-Dans la fenêtre du partenaire, saisissez `FR00000000000` comme nom d’entreprise. Cliquez sur **Accepter et ouvrir mon dossier**. Le bandeau indique que le contrôle est pris en charge par Atelier Clair.
+## 2. Respond for free
 
-1. Dans **Reprendre avec un lot préparé**, sélectionnez `redevances.clair` dans le dossier de cette session.
-2. Cliquez sur **Calculer ma réponse**. Attendez **Votre réponse est prête**.
-3. Relisez les informations publiques et le niveau d’origine. Le montant attendu est **300,00 €**. Cliquez sur **Transmettre ma réponse** et attendez **Réponse transmise**.
+In the partner’s window, enter `FR00000000000` as the company name. Click **Accepter et ouvrir mon dossier** to accept and open the case. The banner confirms that Atelier Clair covers the cost.
 
-Pour retrouver le montant, retirez l’avoir de 2 000 € des ventes de 12 000 € du produit A. Les 5 000 € du produit B sont exclus. À 3 %, la redevance sur 10 000 € est de 300 €. Le taux et le résultat permettent donc de déduire les ventes nettes à l’arrondi près.
+1. Under **Reprendre avec un lot préparé**, select `redevances.clair` from this session’s folder.
+2. Click **Calculer ma réponse** to calculate the response. Wait for **Votre réponse est prête**.
+3. Review the public information and check whether the data is self-reported or signed. The expected amount is **€300.00**. Click **Transmettre ma réponse** to submit and wait for **Réponse transmise**.
 
-## 3. Vérifier et accepter le montant
+To check the amount, subtract the €2,000 credit note from €12,000 in sales of product A. Exclude the €5,000 in sales of product B. A 3% royalty on €10,000 comes to €300. Knowing the rate and the result lets someone infer net sales within rounding limits.
 
-Revenez dans la fenêtre du demandeur. Ouvrez **Espaces organisation** ou actualisez la page. Dans **Mes demandes**, filtrez sur **À vérifier** puis cliquez sur **Vérifier le résultat · 1 contrôle**.
+## 3. Verify and accept the amount
 
-Vérifiez la période, le partenaire, la référence du produit et la mention **Calcul vérifié sur les données déclarées**. La première vérification réussie consomme une unité. Le solde devient **3 disponibles · 0 réservé · 1 consommé**. Cliquez sur **Accepter le montant** pour enregistrer la décision humaine. Cette décision n’entraîne aucun débit supplémentaire.
+Return to the requester’s window. Open **Espaces organisation** or refresh the page. In **Mes demandes**, filter for cases awaiting verification (**À vérifier**) and click **Vérifier le résultat · 1 contrôle**.
 
-## 4. Montrer la vérification publique
+Check the period, partner and product reference. Look for **Calcul vérifié sur les données déclarées**, which confirms the calculation on self-reported data. The first successful verification uses one credit. The balance becomes **3 available · 0 reserved · 1 used**. Click **Accepter le montant** to record your decision. Accepting the amount costs no additional credit.
 
-1. Dans le dossier vérifié, ouvrez **Aperçu avant partage**. Téléchargez la référence de la demande et la preuve publique. Conservez les fichiers privés du partenaire sur son appareil.
-2. Dans un autre navigateur, ouvrez [Vérifier une preuve](http://localhost:3003/?view=verify) sans vous connecter. Dans **Parcourir les fichiers**, sélectionnez la **preuve publique téléchargée**.
-3. Cliquez sur **Ajouter la référence (facultatif)** et sélectionnez la référence obtenue du demandeur. Pour un contrôle réel, recevez cette référence séparément par un canal de confiance.
-4. Cliquez sur **Vérifier la preuve**. Vérifiez que la preuve est valide et correspond à la demande attendue. Sans la référence, la concordance reste non évaluée.
+## 4. Demonstrate public verification
 
-Le tiers n’a besoin d’aucun abonnement. Il voit les montants et les identifiants publics. La vérification ne consomme aucune unité.
+1. Open the sharing preview (**Aperçu avant partage**) in the verified case. Download the request reference and public proof. Leave the partner’s private files on their device.
+2. In another browser, open [Verify a proof](http://localhost:3003/?view=verify) without signing in. Click **Parcourir les fichiers** and select the **public proof you downloaded**.
+3. Click **Ajouter la référence (facultatif)** and select the reference from the requester. For a real check, obtain this reference separately through a trusted channel.
+4. Click **Vérifier la preuve**. Confirm that the proof is valid and matches the expected request. Without the reference, Clair leaves the match unassessed.
 
-## 5. Refaire le parcours avec une source signée
+The third party can see public amounts and identifiers. They need no subscription and verification uses no credits.
 
-Revenez à la **Vue d’ensemble** du demandeur et créez une nouvelle demande. Réutilisez le même partenaire, la même adresse et la même période. Copiez le nouveau lien après l’envoi.
+## 5. Repeat the process with signed data
 
-| Contrôle                                    | Paramètres à choisir                                                                                              | Lot à ouvrir côté partenaire | Résultat                                                                    |
-| ------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------- | --------------------------------------------------------------------------- |
-| TVA facturée                                | Source attendue **Facturation Atelier**                                                                           | `tva-signee.clair`           | 21,38 € de TVA sur les ventes moins 2,28 € sur l’avoir donnent **19,10 €**. |
-| Redevances sur ventes, variante facultative | Même contrat, produit et taux. Choisir **Données signées par une source approuvée**, puis **Facturation Atelier** | `redevances-signees.clair`   | **300,00 €** avec une origine signée.                                       |
+Return to the requester’s overview (**Vue d’ensemble**) and create a new request. Use the same partner, email address and period. Copy the new link after sending the request.
 
-Le partenaire ouvre le nouveau lien, accepte le dossier, charge le lot, calcule et transmet sa réponse. Le demandeur vérifie le résultat et l’origine. Après les deux contrôles de la vidéo, le solde est **2 disponibles · 0 réservé · 2 consommés**. La variante facultative consomme une troisième unité si elle est vérifiée.
+| Check                                   | Settings                                                                                                                    | Batch to open as the partner | Result                                                              |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------------------------------------- |
+| VAT charged on sales (**TVA facturée**) | Set **Facturation Atelier** as the expected source                                                                          | `tva-signee.clair`           | €21.38 in sales VAT less €2.28 on the credit note gives **€19.10**. |
+| Sales royalties (optional alternative)  | Use the same contract, product and rate. Select **Données signées par une source approuvée**, then **Facturation Atelier**. | `redevances-signees.clair`   | **€300.00** backed by a source signature.                           |
 
-Les deux XML du dossier permettent d’examiner les pièces fictives de TVA. La clé privée du générateur n’est pas exportée. La signature atteste le lien avec la source enregistrée, qui reste responsable de la complétude du lot. Pour montrer la signature manuelle et la révocation, utilisez la [démo TVA dédiée](demo-tva/DEMONSTRATION.md).
+The partner opens the new link, accepts the case, loads the batch, calculates the response and submits it. The requester verifies the result and its source. After the two checks in the video, the balance is **2 available · 0 reserved · 2 used**. Verifying the optional alternative uses a third credit.
 
-## Présenter les abonnements Stripe
+The two XML files in the folder let you inspect the fictional VAT documents. The generator never exports its private key. The signature links the batch to the registered source, which remains responsible for completeness. To demonstrate manual signing and revocation, use the [dedicated VAT demo](demo-tva/DEMONSTRATION.md).
 
-Cette partie est facultative. Pour éviter qu’un forfait limité à un module remplace le pilote pendant la présentation, montrez la facturation après les contrôles.
+## Demonstrate Stripe subscriptions
 
-### Préparer le poste une fois
+This section is optional. Show billing after the checks to avoid replacing the pilot with a plan limited to one module during the demo.
 
-Si le poste est déjà configuré, exécutez `npm run stripe:demo`. Le résultat attendu est **3 sur 3** et **Configuration locale prête**. Passez alors au lancement avec `--stripe`.
+### Set up the computer once
 
-Sur une nouvelle installation, suivez ces étapes.
+If the computer is already configured, run `npm run stripe:demo`. Expect **3 sur 3** and **Configuration locale prête**. You can then start the demo with `--stripe`.
 
-1. Installez [Stripe CLI](https://docs.stripe.com/stripe-cli/use-cli). Sur Windows, vérifiez `stripe.exe --version`.
-2. Si `.env` est absent, copiez [le modèle](../.env.example). Configurez les [prix mensuels de test et les clés](BILLING.md) du même environnement. Renseignez `BILLING_MODE=stripe`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ESSENTIAL`, `STRIPE_PRICE_PRO` et `STRIPE_WEBHOOK_SECRET`. Pour obtenir le secret de test, connectez la CLI au même environnement et utilisez `stripe.exe listen --print-secret`. Gardez `ALLOW_LIVE_PAYMENTS=false`. Ne partagez jamais le fichier ni les secrets.
-3. Laissez `STRIPE_ORGANIZATION_PLANS=[]` pour installer les offres de démonstration. Lancez `npm run stripe:demo` pour consulter les tarifs de démo existants sans modification.
-4. Lancez `npm run stripe:demo -- --apply` pour créer les tarifs annuels manquants et le taux fictif de 20 % dans Stripe test. La commande renseigne les identifiants dans le fichier local et refuse de remplacer des offres personnalisées. Elle réutilise les tarifs de démo compatibles aux exécutions suivantes.
-5. Lancez `npm run demo:clair -- --stripe`. Le serveur local ouvre son propre relais Stripe CLI et utilise son secret de signature en mémoire. Aucun deuxième relais n’est nécessaire pour le port 3003.
+For a new installation, follow these steps.
 
-Ces prix illustrent la démo. Le taux de 20 % sert à la simulation. Les éventuels frais de mise en service ne sont pas inclus.
+1. Install the [Stripe CLI](https://docs.stripe.com/stripe-cli/use-cli). On Windows, check `stripe.exe --version`.
+2. If `.env` is missing, copy [the template](../.env.example). Configure the [monthly test prices and keys](BILLING.md) for the same environment. Set `BILLING_MODE=stripe`, `STRIPE_PUBLISHABLE_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_PRICE_ESSENTIAL`, `STRIPE_PRICE_PRO` and `STRIPE_WEBHOOK_SECRET`. To get the test secret, connect the CLI to the same environment and run `stripe.exe listen --print-secret`. Keep `ALLOW_LIVE_PAYMENTS=false`. Never share the file or its secrets.
+3. Leave `STRIPE_ORGANIZATION_PLANS=[]` in place to install the demo plans. Run `npm run stripe:demo` to inspect existing demo prices without changing anything.
+4. Run `npm run stripe:demo -- --apply` to create missing annual prices and a fictional 20% tax rate in Stripe test mode. The command writes the IDs to the local file and refuses to overwrite custom plans. Subsequent runs reuse compatible demo prices.
+5. Run `npm run demo:clair -- --stripe`. The local server starts its own Stripe CLI listener and keeps its signing secret in memory. You don’t need a second listener on port 3003.
 
-| Forfait de test   | Partenaires actifs | Contrôles par an | Annuel HT | Annuel TTC simulé |
-| ----------------- | -----------------: | ---------------: | --------: | ----------------: |
-| TVA               |                  5 |               20 |   2 400 € |           2 880 € |
-| Redevances        |                 10 |               40 |   4 800 € |           5 760 € |
-| TVA et redevances |                 25 |              120 |   7 200 € |           8 640 € |
+These prices and the 20% tax rate are for demonstration only. They exclude any setup fees.
 
-### Montrer la facture et le paiement de test
+| Test plan         | Active partners | Checks per year | Annual price before tax | Annual price with simulated tax |
+| ----------------- | --------------: | --------------: | ----------------------: | ------------------------------: |
+| VAT               |               5 |              20 |                  €2,400 |                          €2,880 |
+| Royalties         |              10 |              40 |                  €4,800 |                          €5,760 |
+| VAT and royalties |              25 |             120 |                  €7,200 |                          €8,640 |
 
-1. Connectez-vous avec `gestion@example.test`. Ouvrez **Espaces organisation → Forfait annuel et factures**. Enregistrez **Atelier Clair**, `compta@example.test`, **1 rue du Test**, **75000 Paris**, **FR**. Laissez le numéro de TVA vide.
-2. Cliquez sur **Voir le tarif · TVA et redevances**. Vérifiez les deux modules, 25 partenaires, 120 contrôles et **8 640 €** dont **1 440 €** de taxes. Le tarif doit être relu après cinq minutes. La vidéo s’arrête ici.
-3. Pour poursuivre en simulation, cliquez sur **Confirmer et ouvrir Stripe test**. Vérifiez que vous êtes en mode test. Utilisez uniquement une [carte de test Stripe](https://docs.stripe.com/testing) comme `4242 4242 4242 4242`, avec une date future et un CVC fictif de trois chiffres. N’utilisez aucune donnée bancaire réelle.
-4. Au retour, cliquez si nécessaire sur **Actualiser le statut**. Vérifiez la facture et le forfait actif. Une facture payée en mode test fait passer l’organisation du pilote au forfait choisi. Pour montrer les offres individuelles, utilisez **Mon abonnement** dans un compte de démonstration distinct. Elles sont indépendantes des contrôles financés.
+### Show the invoice and test payment
 
-Pour changer de forfait ou suspendre le renouvellement, consultez le [guide de facturation des organisations](ABONNEMENTS-ORGANISATIONS.md).
+1. Sign in as `gestion@example.test`. Open **Espaces organisation → Forfait annuel et factures**. Save **Atelier Clair**, `compta@example.test`, **1 rue du Test**, **75000 Paris**, **FR**. Leave the VAT number blank.
+2. Click **Voir le tarif · TVA et redevances**. Check that the quote includes both modules, 25 partners, 120 checks and a total of **€8,640**, including **€1,440** in tax. You must review the quote again after five minutes. The video ends here.
+3. To continue the simulation, click **Confirmer et ouvrir Stripe test**. Confirm that you’re in test mode. Use only a [Stripe test card](https://docs.stripe.com/testing) such as `4242 4242 4242 4242`, with a future expiry date and a fictional three-digit CVC. Never enter real payment details.
+4. On return, click **Actualiser le statut** if necessary. Check the invoice and active plan. A paid test invoice moves the organization from the pilot to the selected plan. To show individual plans, open **Mon abonnement** in a separate demo account. These plans are independent of requester-funded checks.
 
-## Terminer ou recommencer
+To change plans or pause renewal, see the [organization billing guide](ABONNEMENTS-ORGANISATIONS.md).
 
-- **Ctrl+C** arrête le serveur et son relais. La base en mémoire disparaît. Les lots fictifs restent dans le dossier de session et les objets de test restent dans Stripe. Si vous avez simulé un abonnement, gérez-le avant de fermer la session ou depuis le tableau de bord Stripe de test.
-- Pour rejouer la démonstration, relancez la commande et utilisez le nouveau mot de passe, les nouveaux liens et les nouveaux lots. Une autre session utilise une autre clé.
-- Si l’invitation ne s’ouvre pas, vérifiez l’adresse du compte dans la fenêtre privée et le port **3003**. Si un lot signé est refusé, vérifiez son nom, la période et le dossier de session.
-- Pour aller plus loin, essayez la [vérification hors ligne](OFFLINE.md) ou la [recette avec deux organisations](recette-2.0/README.md).
+## Finish or start over
+
+- **Ctrl+C** stops the server and its listener. The in-memory database disappears. Fictional batches remain in the session folder and test objects remain in Stripe. If you simulated a subscription, manage it before closing the session or through the Stripe test dashboard.
+- To repeat the demo, rerun the command and use the new password, links and batches. Each session has a different key.
+- If the invitation won’t open, check the account email in the private window and port **3003**. If Clair rejects a signed batch, check its filename, period and session folder.
+- Next, try [offline verification](OFFLINE.md) or the [acceptance test with two organizations](recette-2.0/README.md).

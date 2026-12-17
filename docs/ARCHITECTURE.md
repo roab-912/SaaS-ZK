@@ -1,126 +1,126 @@
 # Architecture
 
-## Livraison 2.0
+## Release 2.0
 
-Le registre assemblé par `createFundedRegistry` associe à chaque version la règle, ses paramètres, le constructeur du circuit, la correspondance avec la demande figée, la validation de la liaison et la projection du reçu. Le serveur repose sur cette définition pour toute la chaîne des contrôles financés. Seules TVA et Redevances sont enregistrées par défaut. Les définitions supplémentaires proviennent du code de l’application au démarrage. Aucun fichier client ne peut ajouter une règle de confiance.
+The registry built by `createFundedRegistry` associates each version with its rule, parameters, circuit builder, matching logic for the frozen request, binding validation and receipt projection. The server uses this definition throughout the funded check workflow. Only VAT and Royalties are registered by default. Application code supplies additional definitions at startup. No client file can add a trusted rule.
 
-[Le test de pointage](../tests/funded-passage.test.mjs) injecte un module fictif sur un serveur isolé. Il conserve les routes de demande, d’invitation, de calcul, de remise et de vérification, le registre d’unités et le moteur Noir. Le couple temps-position est signé en une seule valeur privée pour interdire la combinaison de plusieurs événements. Les deux coordonnées fictives sur 10 bits et la minute de la journée sont encodées dans un entier. Le pseudonyme est l’UUID privé de l’attestation. Le champ signé lie le pointage à l’empreinte de la demande, le circuit est reconstruit à partir du contexte et de la clé convenue. Chaque intervalle inclut sa borne basse et exclut sa borne haute.
+The [check-in test](../tests/funded-passage.test.mjs) injects a fictional module into an isolated server. It reuses the request, invitation, calculation, submission and verification routes, credit ledger and Noir engine. The source signs the time and position as one private value to prevent combining separate events. One integer encodes two fictional 10-bit coordinates and the minute of the day. The attestation’s private UUID serves as the pseudonym. The signed field binds the check-in to the request fingerprint. The verifier reconstructs the circuit from the context and agreed key. Each interval includes its lower bound and excludes its upper bound.
 
-Consulter les [mesures de la recette](recette-2.0/README.md) et la [procédure de migration et de reprise](recette-2.0/EXPLOITATION.md).
+See the [acceptance test measurements](recette-2.0/README.md) and [migration and recovery procedure](recette-2.0/EXPLOITATION.md).
 
-Le MVP conserve ses écrans, classes CSS, routes HTTP et tables SQLite. Les enveloppes historiques clair-proof/1 restent compatibles ; clair-proof/2 ajoute un résultat public vrai ou faux et des valeurs publiques lisibles.
+The MVP retains its screens, CSS classes, HTTP routes and SQLite tables. Legacy `clair-proof/1` envelopes remain compatible. `clair-proof/2` adds a public true/false result and readable public values.
 
-## Responsabilités
+## Responsibilities
 
-Le [contrat des demandes de contrôle](CONTROLES.md) définit les modules TVA et Redevances, le contexte versionné des dossiers et les règles de réservation du parcours financé. Les migrations 4 et 5 ajoutent les espaces organisation, les devis pilotes, les révisions figées et les invitations à secret haché. Voir [Espaces organisation](ORGANISATIONS.md).
+The [check request contract](CONTROLES.md) defines the VAT and Royalties modules, versioned case context and reservation rules for funded checks. Migrations 4 and 5 add organization workspaces, pilot quotes, frozen revisions and invitations with hashed secrets. See [Organization workspaces](ORGANISATIONS.md).
 
-| Couche              | Emplacement                                | Responsabilité                                                                     |
-| ------------------- | ------------------------------------------ | ---------------------------------------------------------------------------------- |
-| Interface           | src/features/                              | Un module par écran ou fonctionnalité ; aucune dépendance aux SDK cryptographiques |
-| Composants partagés | src/components/                            | Présentation réutilisable                                                          |
-| Services navigateur | src/lib/                                   | HTTP, téléchargement, formatage et cycle de vie du worker                          |
-| Domaine             | shared/                                    | Arbre typé, validation, empreintes, paramètres publics et enveloppe de preuve      |
-| Application ZK      | zk/operations.mjs, zk/registry.mjs         | Contrat commun et sélection explicite d’un moteur approuvé                         |
-| Adaptateur Noir     | zk/noir/                                   | Traduction Noir, compilation, WASM et preuve UltraHonk                             |
-| Composition HTTP    | server/app.mjs                             | Assemblage des dépendances et ordre des middlewares                                |
-| Routes              | server/routes/                             | Authentification, facturation, organisations, circuits/preuves et émetteurs        |
-| Services serveur    | server/billing.mjs, server/compiler.mjs    | Cycle Stripe et compilation bornée/cachée                                          |
-| Persistance         | server/database.mjs, server/repository.mjs | Schéma, migration idempotente et requêtes SQL paramétrées                          |
+| Layer             | Location                                       | Responsibility                                                             |
+| ----------------- | ---------------------------------------------- | -------------------------------------------------------------------------- |
+| Interface         | `src/features/`                                | One module per screen or feature, with no dependency on cryptographic SDKs |
+| Shared components | `src/components/`                              | Reusable presentation                                                      |
+| Browser services  | `src/lib/`                                     | HTTP, downloads, formatting and worker lifecycle                           |
+| Domain            | `shared/`                                      | Typed tree, validation, hashes, public parameters and proof envelope       |
+| ZK application    | `zk/operations.mjs`, `zk/registry.mjs`         | Common contract and explicit selection of an approved engine               |
+| Noir adapter      | `zk/noir/`                                     | Noir translation, compilation, WASM and UltraHonk proof                    |
+| HTTP composition  | `server/app.mjs`                               | Dependency assembly and middleware order                                   |
+| Routes            | `server/routes/`                               | Authentication, billing, organizations, circuits, proofs and issuers       |
+| Server services   | `server/billing.mjs`, `server/compiler.mjs`    | Stripe lifecycle and bounded, cached compilation                           |
+| Persistence       | `server/database.mjs`, `server/repository.mjs` | Schema, idempotent migration and parameterized SQL queries                 |
 
 ```mermaid
 flowchart LR
-  UI[Écrans React] --> Domain[Domaine public]
-  UI --> Client[Services navigateur]
-  Client --> HTTP[Routes et services serveur]
-  HTTP --> Repo[Repository SQLite]
-  HTTP --> Compiler[Registre des compilateurs]
-  Compiler --> NoirCompiler[Compilateur Noir]
-  Compiler --> CircomCompiler[Circom et préparation PLONK / FFLONK]
-  Client --> Worker[Worker local]
-  Worker --> Operations[Contrat ZK]
-  Operations --> Registry[Registre des moteurs]
+  UI[React screens] --> Domain[Public domain model]
+  UI --> Client[Browser services]
+  Client --> HTTP[Server routes and services]
+  HTTP --> Repo[SQLite repository]
+  HTTP --> Compiler[Compiler registry]
+  Compiler --> NoirCompiler[Noir compiler]
+  Compiler --> CircomCompiler[Circom and PLONK / FFLONK setup]
+  Client --> Worker[Local worker]
+  Worker --> Operations[ZK contract]
+  Operations --> Registry[Engine registry]
   Registry --> NoirRuntime[Noir / UltraHonk]
   Registry --> CircomRuntime[Circom / PLONK / FFLONK]
 ```
 
-Les données privées passent du formulaire au worker uniquement. La compilation reçoit le circuit public ; l’enregistrement reçoit l’enveloppe publique, jamais le témoin.
+Private data travels only from the form to the worker. Compilation receives the public circuit. Saving receives the public envelope. The witness stays local.
 
-## Moteurs disponibles
+## Available engines
 
-Le catalogue `shared/engines.mjs` expose Noir / UltraHonk, Circom / PLONK et Circom / FFLONK. Le champ optionnel `circuit.engine` conserve le choix sans modifier les anciens circuits. Les adaptateurs Circom résident dans `zk/circom/`. Voir [ENGINES.md](ENGINES.md) pour les paramètres, limites et compatibilité.
+The `shared/engines.mjs` catalog exposes Noir / UltraHonk, Circom / PLONK and Circom / FFLONK. The optional `circuit.engine` field records the choice without modifying older circuits. Circom adapters live in `zk/circom/`. See [ENGINES.md](ENGINES.md) for parameters, limits and compatibility.
 
-## Ajouter un moteur ZK
+## Add a ZK engine
 
-1. Créer un dossier zk/nom-du-moteur avec un identifiant versionné et stable, puis l’ajouter au catalogue shared/engines.mjs.
-2. Fournir un adaptateur serveur avec id et compile(circuit), retournant hash et artifact, éventuellement source. L’empreinte correspond exactement au domaine canonique.
-3. Fournir un adaptateur navigateur avec id, prove({circuit, compiled, values, onProgress}) et verify({envelope, compiled, onProgress}). Le premier retourne une enveloppe publique, le second {valid: boolean}.
-4. Enregistrer statiquement le compilateur dans createCompiler (server/compiler.mjs) et l’adaptateur navigateur dans src/zk.worker.js. Aucun chemin de module n’est lu depuis un fichier de preuve.
-5. Sélectionner le même identifiant dans compileForEngine et launchProof. Les vérifications sélectionnent automatiquement le moteur indiqué par l’enveloppe, parmi ceux explicitement enregistrés.
-6. Ajouter des tests dédiés pour le contrat, de vraies preuves, les falsifications et la libération des ressources, puis le parcours navigateur.
+1. Create a `zk/engine-name` folder with a stable, versioned ID and add it to the `shared/engines.mjs` catalog.
+2. Provide a server adapter with `id` and `compile(circuit)` returning `hash`, `artifact` and optionally `source`. The hash must exactly match the canonical domain representation.
+3. Provide a browser adapter with `id`, `prove({circuit, compiled, values, onProgress})` and `verify({envelope, compiled, onProgress})`. The first method returns a public envelope, the second `{valid: boolean}`.
+4. Statically register the compiler in `createCompiler` (`server/compiler.mjs`) and the browser adapter in `src/zk.worker.js`. Never read a module path from a proof file.
+5. Select the same ID in `compileForEngine` and `launchProof`. Verification automatically selects the envelope’s engine from the explicitly registered set.
+6. Add dedicated tests for the contract, real proofs, tampering and resource cleanup, then cover the browser workflow.
 
-Le registre vérifie les méthodes requises, refuse les doublons et les moteurs inconnus. Le compilateur contrôle l’empreinte renvoyée par l’adaptateur. Le worker contrôle l’empreinte et l’identifiant du moteur avant de l’appeler.
+The registry checks required methods and rejects duplicates and unknown engines. The compiler checks the hash returned by the adapter. The worker checks the hash and engine ID before invoking the engine.
 
-### Contrat de l’enveloppe v1
+### Envelope v1 contract
 
-Le format v1 utilise une preuve binaire encodée en base64 et un tableau de paramètres publics hexadécimaux. Le premier paramètre lie les 248 premiers bits de SHA-256 au circuit ; les suivants suivent l’ordre des entrées publiques. Le moteur doit contraindre ces valeurs et disposer d’un encodage capable de représenter ce contexte. Un moteur ayant une autre sémantique nécessite un adaptateur explicite ou une nouvelle version d’enveloppe, pas une interprétation approximative de v1.
+Version 1 uses a base64-encoded binary proof and an array of hexadecimal public parameters. The first parameter binds the circuit using the first 248 bits of its SHA-256 digest. The remaining parameters follow public input order. The engine must constrain these values and support an encoding that represents this context. Different semantics require an explicit adapter or a new envelope version. Approximate interpretations of v1 are unsafe.
 
-Les adaptateurs reconstruisent leurs clés depuis le circuit compilé. Une clé de vérification fournie librement par le détenteur d’une preuve n’est jamais utilisée.
+Adapters reconstruct keys from the compiled circuit. They never use an arbitrary verification key supplied by a proof holder.
 
-### Contrat de l’enveloppe v2
+### Envelope v2 contract
 
-Un circuit de version 2 contraint le résultat de la règle à un booléen public placé immédiatement après le contexte. L’enveloppe clair-proof/2 ajoute result et publicData, dont la concordance avec les paramètres encodés est contrôlée par parseProof. buildProofEnvelope construit ces champs à partir des paramètres réellement produits par le moteur. Les consommateurs doivent distinguer la validité cryptographique du résultat de la règle.
+A version 2 circuit constrains the rule result to a public boolean immediately after the context. The `clair-proof/2` envelope adds `result` and `publicData`. The `parseProof` function checks that these match the encoded parameters. `buildProofEnvelope` constructs the fields from parameters actually produced by the engine. Consumers must distinguish cryptographic validity from the rule result.
 
-shared/evaluate.mjs évalue localement les données avant le calcul pour signaler champs manquants, divisions par zéro et dépassements. Ce diagnostic ne remplace jamais les contraintes des moteurs. shared/validation.mjs traduit les erreurs de schéma en messages indiquant les champs concernés, sans reprendre les valeurs rejetées.
+`shared/evaluate.mjs` locally evaluates data before computation to flag missing fields, division by zero and overflow. Engine constraints remain necessary regardless of these diagnostics. `shared/validation.mjs` turns schema errors into messages naming the affected fields without repeating rejected values.
 
-### Provenance des entrées signées
+### Provenance of signed inputs
 
-shared/attestations.mjs fournit le format versionné, les signatures Web Crypto, les empreintes et les contrôles de provenance. Une entrée signed référence une politique de source liée à l’empreinte du circuit. L’enveloppe clair-proof/3 joint les attestations publiques attendues. clair-proof/4 ajoute les signatures privées Noir : seules les dates sont exposées dans privateAttestations, les attestations privées sont retirées de l’export. shared/private-attestations.mjs définit le message binaire signé et la liaison des dates ; zk/noir/private-signatures.mjs génère les contraintes SHA-256/P-256 et prépare le témoin privé. Les moteurs qui ne déclarent pas cette capacité sont refusés. zk/operations.mjs ajoute à la vérification ZK les contrôles de signature, de valeur publique et d’approbation courante. Les écrans ne traitent jamais une clé embarquée comme une autorité. Voir [SOURCES.md](SOURCES.md).
+`shared/attestations.mjs` provides the versioned format, Web Crypto signatures, fingerprints and provenance checks. A `signed` input references a source policy bound to the circuit fingerprint. A `clair-proof/3` envelope includes the expected public attestations. Version `clair-proof/4` adds private Noir signatures. Only dates appear in `privateAttestations` and exports omit the private attestations themselves. `shared/private-attestations.mjs` defines the signed binary message and date binding. `zk/noir/private-signatures.mjs` generates SHA-256/P-256 constraints and prepares the private witness. Engines must declare this capability. `zk/operations.mjs` augments ZK verification with checks of signatures, public values and current approval. The interface never treats an embedded key as an authority. See [SOURCES.md](SOURCES.md).
 
-## Compatibilité et migration
+## Compatibility and migration
 
-- Le schéma public des circuits et son empreinte canonique sont conservés.
-- Le moteur historique noir-beta9-ultrahonk-0.87 reste enregistré avec keccakZK activé.
-- Les exports et sélecteurs de fichiers utilisent `.clair` ; les protocoles JSON et les archives SQLite restent inchangés.
-- Le démarrage ajoute seulement les tables/index manquants ; il ne réinitialise pas les comptes.
-- Les anciens mots de passe restent vérifiables et sont re-hachés après une connexion réussie.
-- L’application serveur peut être importée sans ouvrir un port ; startServer est testable et propose un arrêt explicite.
+- The public circuit schema and its canonical fingerprint remain unchanged.
+- The legacy `noir-beta9-ultrahonk-0.87` engine stays registered with `keccakZK` enabled.
+- Exports and file pickers use `.clair`. JSON protocols and SQLite archives remain unchanged.
+- Startup adds only missing tables and indexes. Accounts remain intact.
+- Existing passwords remain verifiable and are rehashed after successful sign-in.
+- The server application can be imported without opening a port. `startServer` supports testing and explicit shutdown.
 
-L’architecture reste volontairement celle d’un MVP à un processus : le registre, les limites de débit, la file de compilation et les verrous Stripe sont locaux au processus.
+The MVP deliberately uses one process. Its registry, rate limits, compilation queue and Stripe locks are local to the process.
 
-## Vérificateur portable
+## Portable verifier
 
-`offline/` fournit une interface indépendante et un serveur limité à la boucle locale. La compilation et la vérification réutilisent les adaptateurs ZK du projet dans un processus isolé. `scripts/build-offline.mjs` assemble les modules explicitement autorisés, leurs dépendances, Node et les paramètres publics. `server/routes/offline.mjs` distribue cette archive avec un instantané `clair-trust/2` du registre, validé par `shared/trust-snapshot.mjs`. Le même registre est disponible sans compte via `GET /api/verification-registry`. Les deux vérificateurs partagent `shared/verification-report.mjs`, qui distingue calcul, provenance et comparaison. Seule la demande figée permet au commanditaire d’exporter sa référence séparément. Le statut de la source est relu à chaque consultation du dossier, sans modifier le reçu de remise. Aucun secret du serveur n’entre dans le paquet. Les détails d’utilisation, de confiance et de préparation sont dans [OFFLINE.md](OFFLINE.md).
+`offline/` provides a standalone interface and a loopback-only server. Compilation and verification reuse the project’s ZK adapters in an isolated process. `scripts/build-offline.mjs` bundles explicitly approved modules, their dependencies, Node and public parameters. `server/routes/offline.mjs` distributes this archive with a `clair-trust/2` registry snapshot validated by `shared/trust-snapshot.mjs`. The same registry is available without an account through `GET /api/verification-registry`. Both verifiers share `shared/verification-report.mjs`, which distinguishes calculation, provenance and request matching. The requester can export a separate reference only once the request is frozen. Every case view refreshes source status without modifying the submission receipt. No server secret enters the package. See [OFFLINE.md](OFFLINE.md) for usage, trust and preparation.
 
-Les offres sont centralisées dans server/plans.mjs. La migration SQLite v2 ajoute le plan et les réservations de génération sans supprimer les données existantes. Le repository applique les quotas de stockage et de génération dans des transactions. Les routes administrateur ne renvoient que des statistiques agrégées aux identifiants autorisés. Voir [BILLING.md](BILLING.md) pour les règles de comptage et Stripe.
+`server/plans.mjs` centralizes plans. SQLite migration v2 adds the plan and generation reservations without removing existing data. The repository enforces storage and generation quotas in transactions. Administrator routes return only aggregate statistics to authorized IDs. See [BILLING.md](BILLING.md) for counting rules and Stripe.
 
-## Circuits prêts à utiliser
+## Ready-to-use circuits
 
-La page Mes circuits présente un catalogue : majorité, revenu strictement supérieur à un seuil, revenus couvrant trois fois un loyer et département francilien. La sélection ouvre directement le formulaire de génération sans enregistrer le modèle. Le circuit public version 2 est enregistré au lancement de la génération, après validation des données et des attestations, ou lors d’un enregistrement explicite dans l’éditeur. Personnaliser un modèle ne conserve donc pas une copie non modifiée dans l’espace utilisateur. Un circuit identique déjà présent est réutilisé, sans consommer de place supplémentaire. Les données privées ne sont jamais préremplies ni envoyées lors de cet enregistrement.
+The **Mes circuits** catalog offers checks for legal age, income strictly above a threshold, income covering three times the rent and residence in a department of Île-de-France. Selecting a template opens the generation form directly without saving it. Clair saves the public version 2 circuit when generation starts after data and attestation validation, or when the user explicitly saves in the editor. Customizing a template therefore leaves no unmodified copy in the workspace. An identical saved circuit is reused without taking another slot. Saving never prefills or transmits private data.
 
-Les modèles et leurs paramètres publics initiaux sont définis dans src/features/circuits/catalog-model.js. Le moteur par défaut est Noir ; les options avancées du catalogue permettent de choisir un autre moteur. Le bouton Circuit personnalisé ouvre l’éditeur existant. Depuis un modèle, Personnaliser ce circuit permet notamment de configurer des attestations : les modèles de départ utilisent des valeurs déclarées.
+`src/features/circuits/catalog-model.js` defines templates and their initial public parameters. Noir is the default engine. Advanced catalog options let users choose another engine. **Circuit personnalisé** opens the existing editor. From a template, **Personnaliser ce circuit** lets users configure attestations, among other options. Templates initially use self-reported values.
 
-Les seuils de revenus et les loyers sont exprimés en euros entiers par mois. Le seuil de majorité est une date publique, initialisée à la date d’il y a 18 ans, et ajustable dans le formulaire. Les seuils effectivement utilisés sont inclus dans la preuve ; le vérificateur doit les examiner.
+Income thresholds and rents use whole euros per month. The legal age cutoff is a public date initially set to 18 years ago and editable in the form. The proof includes the thresholds actually used. The verifier must review them.
 
-## Programme TVA spécialisé
+## Specialized VAT program
 
-Le modèle TVA utilise un programme Noir fixe, une matrice privée bornée à 500 pièces et un relevé exhaustif signé. Le contrat de données est dans shared/vat.mjs ; zk/noir/vat-source.mjs émet le programme et zk/noir/vat-runtime.mjs construit les engagements et témoins privés. L’interface est dans src/features/vat/. Les routes, quotas, archives, registre d’émetteurs et vérificateur portable existants sont réutilisés. Voir [TVA.md](TVA.md) pour le périmètre, les formats et la limite de confiance sur l’exhaustivité.
+The VAT template uses a fixed Noir program, a private matrix limited to 500 documents and a complete signed statement. `shared/vat.mjs` defines the data contract. `zk/noir/vat-source.mjs` emits the program and `zk/noir/vat-runtime.mjs` builds commitments and private witnesses. The interface lives in `src/features/vat/`. It reuses the existing routes, quotas, archives, issuer registry and portable verifier. See [TVA.md](TVA.md) for scope, formats and the trust boundary for completeness.
 
-## Adaptateur UBL
+## UBL adapter
 
-shared/ubl.mjs normalise les factures après contrôles ; shared/vat-documents.mjs définit la traçabilité privée et son engagement signé. src/lib/ubl-validation.js exécute les XSD et Schematron embarqués, et src/features/vat/ubl-import.js gère le lot local. scripts/build-ubl-assets.mjs reconstruit les ressources officielles épinglées sans téléchargement. Aucun endpoint serveur n’accepte les factures XML. Le programme Noir TVA reste indépendant de la syntaxe UBL. Voir [UBL.md](UBL.md).
+`shared/ubl.mjs` normalizes invoices after validation. `shared/vat-documents.mjs` defines private traceability and its signed commitment. `src/lib/ubl-validation.js` runs bundled XSD and Schematron checks, and `src/features/vat/ubl-import.js` manages the local batch. `scripts/build-ubl-assets.mjs` rebuilds pinned official assets without downloading anything. No server endpoint accepts XML invoices. The Noir VAT program remains independent of UBL syntax. See [UBL.md](UBL.md).
 
-## Parcours guidés
+## Guided workflows
 
-JourneySteps fournit les repères d’étapes accessibles. VatPage conserve le lot privé en mémoire pendant l’import, la signature et la preuve. VatAuthority est affiché dans ce même parcours ; son callback onReady transmet le lot signé au parent, qui revérifie le registre, la signature et les empreintes avant de poursuivre. Le lot ne rejoint ni l’état global de l’application, ni le stockage du navigateur, ni une nouvelle route serveur. Quitter la page arrête les opérations en cours. Le téléchargement du lot reste possible pour une remise à une autre personne. Les réglages cryptographiques et le collage JSON/JWK sont des options avancées. Voir [UX.md](UX.md).
+`JourneySteps` provides accessible step indicators. `VatPage` keeps the private batch in memory through import, signing and proof generation. `VatAuthority` appears in the same workflow. Its `onReady` callback passes the signed batch to the parent, which rechecks the registry, signature and fingerprints before continuing. The batch never enters global application state, browser storage or a new server route. Leaving the page stops current operations. Users can still download the batch to hand it to another person. Cryptographic settings and JSON/JWK pasting are advanced options. See [UX.md](UX.md).
 
-## Facturation intégrée
+## Integrated billing
 
-server/billing.mjs coordonne la synchronisation Stripe et les verrous par compte. server/billing-checkout.mjs gère les sessions Elements de souscription et de remplacement de carte, puis leur confirmation autoritative. server/billing-management.mjs gère le statut masqué, les prévisualisations, changements d’offre et le renouvellement. Les routes restent dans server/routes/billing.mjs et les tarifs dans server/pricing.mjs.
+`server/billing.mjs` coordinates Stripe synchronization and per-account locks. `server/billing-checkout.mjs` manages Elements sessions for subscription and card replacement and handles authoritative confirmation. `server/billing-management.mjs` handles masked status, previews, plan changes and renewal. Routes remain in `server/routes/billing.mjs` and prices in `server/pricing.mjs`.
 
-src/features/billing/PaymentPage.jsx assemble les pages Clair. CheckoutPayment et InvoicePayment isolent les deux parcours du SDK navigateur ; src/lib/stripe-client.js charge Stripe à la demande. Ces pages sont chargées paresseusement et naviguées dans des documents distincts pour conserver l’isolation des pages ZK. Voir [BILLING.md](BILLING.md).
+`src/features/billing/PaymentPage.jsx` assembles the Clair pages. `CheckoutPayment` and `InvoicePayment` isolate the two browser SDK workflows. `src/lib/stripe-client.js` loads Stripe on demand. These pages load lazily and use separate documents to preserve ZK page isolation. See [BILLING.md](BILLING.md).
 
-## Durcissement de sécurité
+## Security hardening
 
-server/audit.mjs centralise les événements de sécurité expurgés ; server/runtime-policy.mjs définit les branches et minima Node admis pour la production et les distributions. La compilation Noir est exécutée dans zk/noir/compile-worker.mjs avec contrôle des chemins temporaires par compile-path.mjs, délai et ressources bornées. Le processus HTTP ne charge pas le SDK du compilateur pour effectuer le travail.
+`server/audit.mjs` centralizes redacted security events. `server/runtime-policy.mjs` defines supported Node release lines and minimum versions for production and distributions. Noir compilation runs in `zk/noir/compile-worker.mjs` with temporary path checks by `compile-path.mjs`, a timeout and resource limits. The HTTP process runs without loading the compiler SDK for this work.
 
-Les polyfills navigateur génériques ont été remplacés par src/lib/browser-globals.js et une injection limitée aux trois globals nécessaires. La validation utilise Zod 4 ; le format canonique des circuits et les versions ZK sont conservés. Voir [l’audit](AUDIT-SECURITE-2026-11-02.md).
+`src/lib/browser-globals.js` and targeted injection of the three required globals replace general browser polyfills. Validation uses Zod 4. The canonical circuit format and ZK versions remain unchanged. See the [audit](AUDIT-SECURITE-2026-11-02.md).
